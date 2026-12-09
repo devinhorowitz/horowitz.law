@@ -227,9 +227,10 @@
    old (the MCP server's stale threshold); an older or missing scan reads
    "Updates delayed". While the site is dormant (scripts/siteconfig.py DORMANT),
    render.py writes a paused notice carrying data-dormant-since, and the line
-   says "Paused since <date>" instead, whatever status.json holds. Network-only
-   and best-effort, so if status.json is missing or the fetch fails the line
-   stays hidden. textContent only, per the CSP. */
+   says "Paused since <date>" instead, whatever status.json holds; that line is
+   shown at once and does not wait on the fetch. Otherwise network-only and
+   best-effort: if status.json is missing or the fetch fails the line stays
+   hidden. textContent only, per the CSP. */
 (function () {
   var el = document.getElementById('scanStatus');
   if (!el) return;
@@ -258,6 +259,14 @@
     return d + (d === 1 ? ' day ago' : ' days ago');
   }
 
+  var paused = dayLabel(pausedSince);
+  function show(state, text) {
+    el.classList.add(state);
+    if (label) label.textContent = text;
+    el.hidden = false;
+  }
+  if (paused) show('is-paused', 'Paused since ' + paused + ' \u00b7 decisions after that date are not covered');
+
   fetch('/status.json', { cache: 'no-store' }).then(function (r) {
     if (!r.ok) throw new Error('status ' + r.status);
     return r.json();
@@ -266,11 +275,9 @@
     var updated = Date.parse(s.content_updated_at || '');
     var scanT = Date.parse(s.scanned_at || '');
     var current = !isNaN(scanT) && (Date.now() - scanT) < STALE_MS;
-    var paused = dayLabel(pausedSince);
     var state, text;
     if (paused) {
-      state = 'is-paused';
-      text = 'Paused since ' + paused + ' · decisions after that date are not covered';
+      state = '';                     // already shown above; only the scan time is added below
     } else if (!current) {
       state = 'is-stale';
       text = 'Updates delayed';
@@ -284,12 +291,10 @@
       state = 'is-steady';
       text = 'Up to date';
     }
-    el.classList.add(state);
-    if (label) label.textContent = text;
+    if (state) show(state, text);
     if (scanned && s.scanned_at) {
       scanned.textContent = '\u00b7 last scanned ' + ago(s.scanned_at);
       try { scanned.title = 'Last scanned ' + new Date(Date.parse(s.scanned_at)).toLocaleString(); } catch (e) {}
     }
-    el.hidden = false;
-  }).catch(function () { /* leave the line hidden */ });
+  }).catch(function () { /* hidden when running; the paused line, if any, already shows */ });
 })();

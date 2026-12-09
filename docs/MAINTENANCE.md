@@ -253,7 +253,9 @@ It is never a repo Variable: the value that runs is the value in review.
     `siteconfig.KEEPALIVE_MAX_AGE_HOURS` (96h: daily, plus margin for GitHub's late and dropped
     scheduled runs) on its own "Keepalive marker is stale" issue, which closes itself when the
     marker is fresh. That check runs while live too. A dormant run with a fresh keepalive still
-    pings `HEARTBEAT_PING_URL`. The skill-manifest check is unchanged: it is not about the credit.
+    pings `HEARTBEAT_PING_URL`, but only once that monitor's host is added to heartbeat.yml's
+    harden-runner `allowed-endpoints`; it is not there today, so the ping is blocked and the job
+    prints "external ping skipped". Until then nothing outside GitHub notices if every cron dies. The skill-manifest check is unchanged: it is not about the credit.
 - **render-sync PRs still need a person.** automerge's author filters compare against
   `github-actions[bot]` and `dependabot[bot]`, and `gh` reports `app/github-actions` and
   `app/dependabot`, so nothing merges itself (`automerge.yml`, its own comment). Changing that turns

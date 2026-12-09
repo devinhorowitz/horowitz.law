@@ -28,6 +28,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import batch      # noqa: E402
 import treatment  # noqa: E402
 import update     # noqa: E402
+import siteconfig  # noqa: E402
+
+# Manual harness: it drives the paid-call paths through stubbed transports, so it runs as if the
+# site were live, whatever the committed DORMANT switch says (see scripts/test_dormant.py).
+siteconfig.DORMANT = ""
 
 FAILS = []
 
