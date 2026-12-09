@@ -472,8 +472,11 @@ def test_site_round_trip():
         check("running: no page carries a paused notice",
               not any("dormant-notice" in _read(d, "public/" + p) for p in NOTICE_PAGES + ("index.html",)))
         check("running: /health.txt is plain ok", _read(d, "public/health.txt") == "ok\n")
-        check("running: the MCP feed has no dormant flag",
-              "dormant" not in json.loads(_read(d, "public/api/feed.json")))
+        # The feed as THIS running render left it: the baseline for `generated` below. Not the
+        # committed public/api/feed.json, which lags the source on a source-only change (route 1 in
+        # AGENTS.md) and would fail this test for content the switch never touched.
+        live_feed = json.loads(_read(d, "public/api/feed.json"))
+        check("running: the MCP feed has no dormant flag", "dormant" not in live_feed)
 
         rc, log = _render(d, "2026-10-01")
         check("renders while dormant", rc == 0, log[-400:])
@@ -492,7 +495,8 @@ def test_site_round_trip():
         feed = json.loads(_read(d, "public/api/feed.json"))
         check("dormant: the MCP feed carries the flag", feed.get("dormant") == {"since": "2026-10-01"})
         check("dormant: and the flag did not move `generated` (it is not content)",
-              feed.get("generated") == json.load(open(os.path.join(REPO, "public", "api", "feed.json")))["generated"])
+              feed.get("generated") == live_feed.get("generated"),
+              "%r vs %r" % (feed.get("generated"), live_feed.get("generated")))
         check("dormant: the RSS description says so",
               "Paused since Oct 1, 2026: decisions after that date are not covered." in _read(d, "public/opinions.xml"))
         changed = {k for k, v in _snapshot(d).items() if live.get(k) != v}
