@@ -357,7 +357,7 @@
 // pages need; the strategy lives in /sw.js.
 // The CSP enforces Trusted Types for scripts (require-trusted-types-for 'script'),
 // and register() is a script-URL sink, so a plain string is refused and the worker
-// never registers. The policy below vouches for exactly one same-origin path and
+// never registers. The policy below vouches for exactly one same-origin path, and
 // throws on anything else, so the enforcement keeps its teeth.
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
