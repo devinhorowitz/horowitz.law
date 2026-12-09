@@ -63,6 +63,10 @@ HEADERS_PATH = os.path.join(WEB, "_headers")
 TOKEN_LEN = 10  # hex chars of sha256 in the ?v= token; plenty against collision here
 
 _INLINE_RE = re.compile(r"<script>(.*?)</script>", re.S | re.I)
+# Inline speculation rules. Chrome ignores the 'inline-speculation-rules' keyword once
+# script-src lists any hash (as it ignores 'unsafe-inline'), so each block needs its own
+# hash in the CSP too -- without it the browser refuses the rules and logs a CSP error.
+_SPEC_RE = re.compile(r'<script type="speculationrules">(.*?)</script>', re.S | re.I)
 _CSP_HASH_RE = re.compile(r"'sha256-([A-Za-z0-9+/=]+)'")
 
 
@@ -112,11 +116,19 @@ def check_csp(errors):
         errors.append("_headers CSP does not allow-list the pages' inline script. "
                       "Set the script-src hash to 'sha256-%s' in the same commit "
                       "as the script change." % actual)
-    stale = declared - {actual}
+    spec = set()
+    for p in _all_pages():
+        for block in _SPEC_RE.findall(_read(p)):
+            spec.add(base64.b64encode(hashlib.sha256(block.encode("utf-8")).digest()).decode())
+    for h in sorted(spec - declared):
+        errors.append("_headers CSP does not allow-list an inline speculation-rules block. "
+                      "Add 'sha256-%s' to script-src in the same commit as the block change "
+                      "('inline-speculation-rules' alone is ignored once script-src has a hash)." % h)
+    stale = declared - {actual} - spec
     if stale:
         errors.append("_headers CSP carries stale script hash(es) no page uses: %s. "
-                      "Remove them so the allow-list stays exactly one script wide."
-                      % ", ".join("sha256-" + s for s in sorted(stale)))
+                      "Remove them so the allow-list stays exactly as wide as the pages' "
+                      "inline scripts." % ", ".join("sha256-" + s for s in sorted(stale)))
 
 
 def check_tokens(errors, fix=False):
