@@ -21,6 +21,13 @@ only content. See functions/mcp/index.js, which refuses to report a clean bill o
 reading both. That distinction is not hypothetical here: this repo has already seen an 82-hour
 content gap sitting behind a perfectly healthy-looking scan.
 
+DORMANT IS NOT CONTENT EITHER. While siteconfig.DORMANT is set the document carries
+`"dormant": {"since": "<date>"}`, and the MCP server reports `health: "paused"` from it: an
+intentional pause, which a caller must not read as a quiet week (nothing after that date is covered)
+nor as a stalled pipeline (nobody needs to fix it). The flag is absent while running, so a running
+feed is byte-identical to one built before the flag existed, and it does not move `generated`, which
+still means when the content was generated.
+
 Written by render.py alongside the other generated outputs, so it ships on the same deploy.
 """
 import json
@@ -93,14 +100,16 @@ def area_counts(entries):
     return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
 
 
-def build(cards, legislation=(), courtrules=(), generated=""):
-    """The whole feed document. Pure: no I/O, so the tests can drive it directly."""
+def build(cards, legislation=(), courtrules=(), generated="", dormant=""):
+    """The whole feed document. Pure: no I/O, so the tests can drive it directly. `dormant` is
+    siteconfig.DORMANT ("" while running), passed in by render.py so this module stays free of
+    project imports."""
     entries = [card_entry(c) for c in cards]
     entries.sort(key=lambda e: (e.get("changed") or "", str(e.get("cluster_id") or "")), reverse=True)
     watches = ([watch_entry(i, "legislation") for i in legislation or ()]
                + [watch_entry(i, "courtrule") for i in courtrules or ()])
     watches.sort(key=lambda e: (e.get("changed") or ""), reverse=True)
-    return {
+    doc = {
         "schema": SCHEMA,
         "generated": generated,
         "counts": {
@@ -112,6 +121,13 @@ def build(cards, legislation=(), courtrules=(), generated=""):
         "cards": entries,
         "watches": watches,
     }
+    if dormant:
+        doc["dormant"] = {"since": dormant}
+    return doc
+
+
+# Keys that are not content: a change in them alone does not advance `generated`.
+_NOT_CONTENT = ("generated", "dormant")
 
 
 def settle_generated(doc, previous):
@@ -135,8 +151,8 @@ def settle_generated(doc, previous):
     prior = previous.get("generated")
     if not prior:
         return doc
-    if ({k: v for k, v in doc.items() if k != "generated"}
-            == {k: v for k, v in previous.items() if k != "generated"}):
+    if ({k: v for k, v in doc.items() if k not in _NOT_CONTENT}
+            == {k: v for k, v in previous.items() if k not in _NOT_CONTENT}):
         out = dict(doc)
         out["generated"] = prior
         return out
@@ -151,7 +167,7 @@ def _load(path, default):
         return default
 
 
-def build_from_repo(generated=""):
+def build_from_repo(generated="", dormant=""):
     """Read the repo's own JSON and build the feed. Every input is optional -- a missing watch file
     yields an empty section rather than failing the render, because a feed that fails to write is a
     silent outage for every routine polling it."""
@@ -161,12 +177,12 @@ def build_from_repo(generated=""):
     return build(cards,
                  _load(os.path.join(REPO, "legislation.json"), []),
                  _load(os.path.join(REPO, "courtrules.json"), []),
-                 generated=generated)
+                 generated=generated, dormant=dormant)
 
 
-def build_for_path(path, generated=""):
+def build_for_path(path, generated="", dormant=""):
     """build_from_repo, with `generated` settled against whatever already sits at `path`.
 
     This is what render.py calls: it is the only place that knows both the new document and the
     committed one, and settling the timestamp anywhere later would mean writing the churn first."""
-    return settle_generated(build_from_repo(generated=generated), _load(path, None))
+    return settle_generated(build_from_repo(generated=generated, dormant=dormant), _load(path, None))

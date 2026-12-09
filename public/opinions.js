@@ -222,14 +222,30 @@
 /* Pipeline-freshness indicator. Reads /status.json (refreshed by the opinions
    workflow every run) and fills the masthead status line: amber when a review
    batch is pending, green when decisions landed in the last 48h, otherwise a
-   quiet "up to date", plus a relative "last scanned" time. Network-only and
-   best-effort, so if status.json is missing or the fetch fails the line stays
-   hidden. textContent only, per the CSP. */
+   quiet "up to date", plus a relative "last scanned" time. "Up to date" is a
+   claim about the scan, so it is printed only when the last scan is under 36h
+   old (the MCP server's stale threshold); an older or missing scan reads
+   "Updates delayed". While the site is dormant (scripts/siteconfig.py DORMANT),
+   render.py writes a paused notice carrying data-dormant-since, and the line
+   says "Paused since <date>" instead, whatever status.json holds. Network-only
+   and best-effort, so if status.json is missing or the fetch fails the line
+   stays hidden. textContent only, per the CSP. */
 (function () {
   var el = document.getElementById('scanStatus');
   if (!el) return;
   var label = el.querySelector('.scan-label'),
       scanned = el.querySelector('.scan-scanned');
+  var STALE_MS = 36 * 3600 * 1000;
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var notice = document.querySelector('.dormant-notice[data-dormant-since]');
+  var pausedSince = notice ? notice.getAttribute('data-dormant-since') || '' : '';
+
+  // '2026-10-01' -> 'Oct 1, 2026', read from the digits so no timezone can shift the day.
+  function dayLabel(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m || +m[2] < 1 || +m[2] > 12) return '';
+    return MONTHS[+m[2] - 1] + ' ' + (+m[3]) + ', ' + m[1];
+  }
 
   function ago(iso) {
     var t = Date.parse(iso || '');
@@ -248,8 +264,17 @@
   }).then(function (s) {
     var pending = Number(s.pending) || 0;
     var updated = Date.parse(s.content_updated_at || '');
+    var scanT = Date.parse(s.scanned_at || '');
+    var current = !isNaN(scanT) && (Date.now() - scanT) < STALE_MS;
+    var paused = dayLabel(pausedSince);
     var state, text;
-    if (pending > 0) {
+    if (paused) {
+      state = 'is-paused';
+      text = 'Paused since ' + paused + ' · decisions after that date are not covered';
+    } else if (!current) {
+      state = 'is-stale';
+      text = 'Updates delayed';
+    } else if (pending > 0) {
       state = 'is-pending';
       text = 'New decisions pending review';
     } else if (!isNaN(updated) && (Date.now() - updated) < 48 * 3600 * 1000) {

@@ -65,6 +65,32 @@ function feedHealth(status, feed, now, staleHours) {
   const scanAge = hoursSince(status && status.scanned_at, now);
   const contentAge = hoursSince(status && status.content_updated_at, now);
   const stale = scanAge === null || scanAge > staleHours;
+  // DORMANT: the publisher paused the pipeline on purpose (scripts/siteconfig.py DORMANT; render.py
+  // writes the flag into /api/feed.json, the one file here this Function can read for it). That is
+  // neither "ok" nor "stale": silence cannot be trusted, because nothing after the pause date is
+  // covered, but nothing is broken either, and a client should not page anyone about it.
+  const pausedSince = feed && feed.dormant && typeof feed.dormant.since === "string"
+    ? feed.dormant.since : "";
+  if (pausedSince) {
+    return {
+      health: "paused",
+      trust_silence: false,
+      paused_since: pausedSince,
+      covered_through: pausedSince,
+      scanned_at: (status && status.scanned_at) || null,
+      content_updated_at: (status && status.content_updated_at) || null,
+      generated: (feed && feed.generated) || null,
+      scan_age_hours: scanAge === null ? null : Math.round(scanAge * 10) / 10,
+      content_age_hours: contentAge === null ? null : Math.round(contentAge * 10) / 10,
+      stale_after_hours: staleHours,
+      schema: (feed && feed.schema) || null,
+      note: `Paused by the publisher since ${pausedSince}. This is an intentional pause, not a `
+        + "breakage: no decisions, treatment flags or law after that date are being added, so an "
+        + "empty result means NOT COVERED, not quiet. Do not digest it as 'nothing happened', and "
+        + "do not report the pipeline as broken; check a primary source for anything after "
+        + `${pausedSince}.`,
+    };
+  }
   return {
     health: stale ? "stale" : "ok",
     trust_silence: !stale,
@@ -126,7 +152,9 @@ function slim(card, verbose) {
 
 function toMarkdown(payload) {
   const f = payload.feed || {};
-  const lines = [`**Feed:** ${f.health} — scanned ${f.scanned_at || "?"}`
+  const lines = [`**Feed:** ${f.health}`
+    + (f.paused_since ? ` since ${f.paused_since} (an intentional pause, not a breakage)` : "")
+    + ` — scanned ${f.scanned_at || "?"}`
     + (f.content_age_hours !== null && f.content_age_hours !== undefined
        ? `, content last changed ${f.content_age_hours}h ago` : "")
     + `. Trust an empty result: ${f.trust_silence ? "yes" : "NO"}.`, ""];
@@ -297,7 +325,11 @@ function runCheckAuthorities(args, feed, health) {
     checked: out.length,
     flagged: out.filter((a) => a.status === "flagged").length,
     disclaimer: "This feed carries adverse-treatment flags for its own curated cards only, and its "
-      + "sweep is incomplete. Absence of a flag is not a statement that a case remains good law.",
+      + "sweep is incomplete. Absence of a flag is not a statement that a case remains good law."
+      + (health.paused_since
+        ? ` Treatment monitoring is paused since ${health.paused_since}: nothing decided after that `
+          + "date has been checked against these cards."
+        : ""),
   };
 }
 
