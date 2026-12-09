@@ -164,7 +164,7 @@ RESEND_AREA_TOPICS = {}
 # RUN_WHILE_DORMANT=1 for that job), never a setting kept here or in a repo Variable.
 # How to pause and how to resume, in order: docs/MAINTENANCE.md, "Dormant mode".
 # The Anthropic credit ran out on 2026-10-01; no Claude call has succeeded since.
-DORMANT = ""
+DORMANT = "2026-10-01"
 
 
 def check_dormant(value):
