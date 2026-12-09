@@ -7,7 +7,7 @@
    so a re-subset reaches returning visitors without a cache bump; the feeds and
    the subscribe API are never intercepted. Bump CACHE when the strategy changes. */
 
-var CACHE = "gaw-v3";
+var CACHE = "gaw-v4";
 var SHELL = ["/", "/opinions", "/archive", "/changes", "/stats", "/digests",
              "/subscribe", "/colophon", "/resume"];
 
@@ -36,8 +36,10 @@ self.addEventListener("fetch", function (e) {
   if (url.pathname.endsWith(".xml")) return;                   // feeds stay live
 
   // Immutable by construction: content-hashed ?v= assets. Their URL changes when
-  // the content does, so a cached hit is always current -> cache-first.
-  if (url.searchParams.has("v")) {
+  // the content does, so a cached hit is always current -> cache-first. Pages are
+  // excluded: a page opened as /page?v=anything must stay network-first, or it would
+  // be pinned (CSP header included) until the next CACHE bump.
+  if (url.searchParams.has("v") && req.mode !== "navigate" && req.destination !== "document") {
     e.respondWith(
       caches.match(req).then(function (hit) {
         return hit || fetch(req).then(function (res) {
