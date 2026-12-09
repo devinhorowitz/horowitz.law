@@ -73,7 +73,7 @@ folder drag, so upload `.gitignore`, `.well-known/`, and `.github/` files indivi
 - Config and assets: `_headers`, `_redirects`, `wrangler.toml`, `robots.txt`, both
   manifests, `ruff.toml`, `lighthouserc.json`, `.gitignore`, `.lycheeignore`, the
   workflows, `.github/dependabot.yml`, `.well-known/mta-sts.txt`, `humans.txt`,
-  `health.txt`, the fonts, icons, `og-card.jpg`, the portraits, and `contact.vcf`.
+  the fonts, icons, `og-card.jpg`, the portraits, and `contact.vcf`.
   (The QR contact card `devin-horowitz.vcf` is *generated* from `siteconfig.py`, not
   hand-edited — see the generated list below.)
 - Page layout and heads: `index.html`, `404.html`, and `subscribe.html` are hand-edited
@@ -94,6 +94,9 @@ folder drag, so upload `.gitignore`, `.well-known/`, and `.github/` files indivi
   on the pages (the `data-cfg` hooks); the `/404` link list and `sitemap.xml`'s static URLs
   (both from `PAGES`); `.well-known/security.txt`; and `devin-horowitz.vcf`, the QR contact
   card, whose fields render stamps from the `siteconfig.py` identity.
+- From `siteconfig.py` `DORMANT` (see "Dormant mode" below): `health.txt`, the `dormant` marker
+  regions on `opinions.html`, `legislation.html`, `subscribe.html`, `follow.html` and `index.html`,
+  a sentence in `opinions.xml`'s description, and the `dormant` flag in `api/feed.json`.
 - render also stamps the footer year and the asset `?v=` cache tokens on every page.
 
 ### Auto-written state, never hand-edit (committed on purpose, for transparency)
@@ -108,7 +111,7 @@ the pipeline and its tools.
 
 `digest_preview.html`, `alert_preview.html`, the `scripts/*_pr_body.md` files, and the
 workflow report/alert bodies (`scripts/court_drift.md`, `scripts/link_rot.md`,
-`scripts/heartbeat_alert.md`, `scripts/feed_check_alert.md`, `scripts/diagnosis.md`,
+`scripts/heartbeat_alert.md`, `scripts/keepalive_alert.md`, `scripts/feed_check_alert.md`, `scripts/diagnosis.md`,
 `scripts/dep_review_comment.md`). These are dry-run previews and report bodies a workflow produces
 and consumes; they are never committed.
 
@@ -150,10 +153,10 @@ Automatic, on a schedule:
 | --- | --- | --- |
 | opinions | every 4 hours | the funnel: scans CourtListener, auto-publishes clean cards straight to `main`, and routes held cases to a review PR |
 | treatment | every 6 hours | reverse citation sweep for adverse treatment of published cards |
-| maintain | daily | budget-gated upkeep: golden check, court check, feed-shape canary, repo keepalive |
+| maintain | daily | budget-gated upkeep: golden check, court check, feed-shape canary; plus the repo keepalive, in its own job that nothing gates |
 | render-sync | daily | re-renders pages from `opinions.json`; opens a PR if they drifted |
 | model-watch | daily | checks the Models API for a newer Claude model in a pinned tier; judges it once on the golden set at matched effort, posts the verdict to a tracking issue, and opens a bump PR when `MODEL_WATCH_TOKEN` is set |
-| heartbeat | daily | dead-man's-switch: opens a tracking issue if the funnel stalls (no scan in 48h) or stops finding cards (30d); the one alert that fires when runs stop |
+| heartbeat | daily | dead-man's-switch: opens a tracking issue if the funnel stalls (no scan in 48h) or stops finding cards (30d), or if the keepalive marker is older than 96h; the one alert that fires when runs stop |
 | automerge | every 6 hours | merges the verified-safe self-healing PRs (render-sync, and patch/minor dependabot bumps for GitHub Actions and Python deps) so they ship untended; holds major bumps and model-watch for a human |
 | dep-review | every 6 hours | posts a one-time AI good-to-go/caution note (Fable, via the 50%-priced Batch API) on each held major dependabot bump, scoped to how this repo uses the dep, from the PR's changelog. Advisory; merges nothing |
 | digest | Mondays | the weekly email digest, sent last in the cycle |
@@ -200,6 +203,135 @@ Run by hand, from the Actions tab:
 | backfill | a one-off historical fill; leave dry_run checked the first time |
 | queue | runs when you commit a URL to `queue.txt` |
 | alert | an off-cadence email for a decision worth sending the day it lands |
+
+## Dormant mode
+
+The site runs on Anthropic credit. When the credit stops, every workflow that calls Claude fails on
+every run and posts to its tracking issue on every run, the pages go on saying they are current, and
+the day a balance reappears everything starts spending again at full rate. That is what happened
+from 2026-10-01: 771 rejected calls and 455 bot comments by 2026-12-09, and an `/opinions` masthead
+reading "Up to date · last scanned 69 days ago". Dormant mode is the one switch for that state.
+
+**The switch** is `DORMANT` in `scripts/siteconfig.py` ("Pipeline behaviour"): `""` means running;
+an ISO date (`"2026-10-01"`) means dormant, and that date is the last day the site covers. It is
+validated at import, so a typo fails every script and CI loudly instead of reading as either state.
+It is never a repo Variable: the value that runs is the value in review.
+
+### What happens while dormant
+
+- **Every job that can call Claude is skipped, whole.** Each such workflow's first job is
+  `.github/workflows/dormant-gate.yml`, which reads the switch with the runner's own `python3`
+  (`scripts/dormant.py --gate`); the work job carries `needs: gate` and
+  `if: needs.gate.outputs.active == 'true'`. A skipped job ends the run green with a "Skipped: the
+  site is dormant" line on the run summary, so no failure is reported and the watchdog stays quiet.
+  It is the whole job, not the script, on purpose: the steps after a script that merely exited would
+  still stamp `scanned_at`, post "Recovered" on a tracking issue or commit run state. Gated this way:
+  opinions, maintain's maintenance job, smell, legislation, queue, golden-check, backfill,
+  treatment, diagnose, dep-review, and digest (nothing new is being added, so a digest could only
+  mislead). If the gate itself errors (a malformed `DORMANT`), the work is skipped and the run goes
+  red: it never fails open into a paid run.
+- **model-watch keeps its free half.** The Models API listing (a GET, no credit) runs daily and lists
+  newer models and any pinned id the API no longer lists on the run summary; while dormant it never
+  fails the run and posts nothing. The pin rewrite, the paid golden eval, the bump PR, the verdict
+  issue and the memo commit are skipped step by step.
+- **The code refuses too.** `update.anthropic_json` and `batch.submit`, the only two places a paid
+  request leaves the repo, raise `update.DormantError` (a `ConfigError`) before any network request
+  while `DORMANT` is set. That is the backstop for a workflow nobody wired to the gate;
+  `scripts/test_dormant.py` fails CI for any job that references `ANTHROPIC_API_KEY` or runs a
+  script that can reach Claude without the gate.
+- **A one-off paid run** is a dispatch with the `run_while_dormant` box ticked: the gate passes, and
+  the job runs with `RUN_WHILE_DORMANT=1`, the only thing the backstop accepts. Every dispatchable
+  gated workflow has the box. diagnose has none (it is not dispatchable).
+- **What keeps running**, all free: ci, ruff, CodeQL, render-sync (the rolling window, the footer
+  year, the `security.txt` renewal), automerge, links, lighthouse, the watchdog, review-veto and
+  review-apply, alert (by hand), reclaim-probe, Dependabot, and:
+  - **the keepalive**, maintain.yml's own `keepalive` job, which needs nothing and is gated by
+    nothing. While dormant it is the only repository activity, and so the only thing stopping
+    GitHub from disabling every scheduled workflow after 60 days.
+  - **heartbeat**, made dormant-aware: no stall alert and no stall comment (exit 6; not even
+    "Recovered"), and instead an alert if `.github/keepalive.txt` is older than
+    `siteconfig.KEEPALIVE_MAX_AGE_HOURS` (96h: daily, plus margin for GitHub's late and dropped
+    scheduled runs) on its own "Keepalive marker is stale" issue, which closes itself when the
+    marker is fresh. That check runs while live too. A dormant run with a fresh keepalive still
+    pings `HEARTBEAT_PING_URL`. The skill-manifest check is unchanged: it is not about the credit.
+- **render-sync PRs still need a person.** automerge's author filters compare against
+  `github-actions[bot]` and `dependabot[bot]`, and `gh` reports `app/github-actions` and
+  `app/dependabot`, so nothing merges itself (`automerge.yml`, its own comment). Changing that turns
+  on unattended merges, which is the owner's call, so dormant mode leaves it alone. Merge the
+  render-sync PR by hand now and then, and at least for the January footer year and before
+  `security.txt` expires (2027-05-30).
+- **A `queue.txt` line pushed while dormant** stays in the file; dispatch queue after resuming.
+- **What readers see.** Static text from render, so the CSP is untouched, and all of it goes away
+  when the switch is cleared:
+  - a "Paused since Oct 1, 2026" notice on `/opinions`, `/legislation`, `/subscribe` (the form stays
+    usable) and `/follow`, saying new decisions are not being added and the digests are paused;
+  - the home page's "Updated as the courts hand decisions down" becomes the pause and its date;
+  - the `/opinions` masthead says "Paused since Oct 1, 2026 · decisions after that date are not
+    covered" (`opinions.js` reads the date from the notice). Live or dormant, it never says "Up to
+    date" once the last scan is more than 36h old; it says "Updates delayed";
+  - `/health.txt` reads `paused since 2026-10-01: ...` instead of `ok` (re-point any external
+    keyword monitor on it);
+  - the opinions RSS description gains a sentence;
+  - the MCP server reports `health: "paused"`, `trust_silence: false`, `paused_since` and
+    `covered_through`, with a note that this is an intentional pause, not a breakage. It learns
+    that from the `dormant` flag render writes into `/api/feed.json` (a Function cannot import
+    Python), and the flag does not move the feed's `generated` stamp.
+  - `status.json` is left alone: its frozen `scanned_at` is the honest last scan.
+
+### How to pause
+
+1. Check that no paid batch is waiting to be collected: `watch_batches.json` is `{}` and
+   `opinions_state.json` holds no carried summarize batch. A carry older than 25 days is dropped and
+   its work paid for again later.
+2. Set `DORMANT = "YYYY-MM-DD"` in `scripts/siteconfig.py`, the last day covered.
+3. Ship it with the regenerated pages (the two safe ways in AGENTS.md): run `python
+   scripts/render.py` and upload `siteconfig.py` together with every file it regenerated (the four
+   notice pages, `index.html`, `opinions.xml`, `health.txt`, `api/feed.json`), or upload
+   `siteconfig.py` alone and merge the render-sync PR. The gate takes effect from the commit that
+   sets the switch, pages or not.
+4. Then close the tracking issues the failures filled. Closing one first does nothing: each reporter
+   opens a fresh issue when it finds none. As of 2026-12: "Opinions funnel run failures" (#357),
+   "Model-watch run failures" (#360), "Drop-reason audit: suspect drops" (#311), "Funnel heartbeat:
+   possible stall" (#358, close it as paused, not stalled), the watchdog's false positive (#359), and
+   "Opinions maintenance findings" (#302), whose `maintenance-finding` label means only a person
+   closes it. Keep the 2026-10-01 golden FAIL in it in mind for the resume.
+
+### How to resume (in this order)
+
+1. **Restore credit, with a spend limit** (a Console workspace for this key with a monthly limit).
+   Check the other keys while you are there: CourtListener and LegiScan were working in December
+   2026; Resend and `MODEL_WATCH_TOKEN` had not been exercised.
+2. **Run model-watch's free check and decide the upgrades** before anything paid runs: dispatch
+   model-watch without the box and read the run summary. A retired pin breaks the first paid call.
+   In December 2026 the pins were opus-5, sonnet-5 and haiku-4-5 (`scripts/update.py`), with
+   opus-5-5, sonnet-5-5 and haiku-5-5 available, and the verdict issue (#356) recorded a summarize
+   regression for opus-5-5. To judge a candidate on the golden set, dispatch with `run_while_dormant`.
+3. **Run maintain with `run_while_dormant`**: the golden set, the court-registry check and the
+   feed-shape canary.
+4. **Backfill the gap BEFORE turning the funnel back on.** Each CourtListener court feed holds only
+   20 entries, so a decision that left its feed while dormant never reaches the funnel; by December
+   2026 the Court of Appeals of Georgia feed covered three days. Dispatch backfill in sweep mode with
+   `run_while_dormant`, dry run first, then for real: `date_from` two days before the funnel's
+   `last_filed` (2026-09-27), `date_to` the day before resuming, every court except `ga`, the Court
+   of Appeals split by month. Leave the Supreme Court of Georgia to the funnel, which walks it by
+   cluster id (CourtListener stamps its new opinions with a fixed wrong date, so a date window misses
+   them). The sweep is published-only, so unpublished decisions in the gap are not recovered; it
+   stamps `first_seen` with the filing date, so the digest does not flood; and it spends
+   CourtListener quota as well as credit.
+5. **Set `DORMANT = ""`** and ship it with the regenerated pages, the same two ways as pausing. Every
+   notice, the home-page line, `health.txt` and the MCP flag go back to the live wording
+   (`scripts/test_dormant.py` holds the round trip byte for byte). The first funnel run takes the
+   newest 80 candidates and moves `last_filed` up, so anything not backfilled by then falls below the
+   floor for good.
+6. **Dry-run the first digest** (digest, `dry_run` true) before its Monday run: funnel cards are
+   stamped `first_seen` = the day they land, and the digest selects by `first_seen`.
+7. **Legislation catch-up.** Bills that moved while dormant are queued (308 in December 2026), and a
+   weekly run drafts at most 40, so catching up takes about eight weeks unless you raise the cap for
+   a few runs. The court-rules and ethics pages retry on their own. Regulations look back only 45
+   days, so older FMCSA documents in the gap are not recovered without a code change.
+8. Expect the first runs to spend more than usual: model-watch's paid eval of any new candidate, the
+   weekly drop-reason audit, the backfill and the legislation catch-up. Stage them with
+   `run_while_dormant` dispatches before clearing the switch if you want to watch each one.
 
 ## Things worth remembering
 
