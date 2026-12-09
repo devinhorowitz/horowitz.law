@@ -25,6 +25,13 @@ on:
         description: 'Create the broadcast but do not send it, to review in Resend (true/false)'
         required: false
         default: 'false'
+      run_while_dormant:
+        # scripts/siteconfig.py DORMANT pauses this workflow (dormant-gate.yml): no new decisions
+        # are being added, so a digest could only re-send old ones or say nothing. Tick this to
+        # send (or dry-run) one anyway, e.g. the first digest after resuming.
+        description: 'Run even though the site is dormant (siteconfig.DORMANT)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,7 +45,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Dormant mode: no digest while scripts/siteconfig.py DORMANT is set. Nothing new is being added,
+  # so the only thing a send could do is mislead. Unless this dispatch ticked run_while_dormant.
+  # See .github/workflows/dormant-gate.yml.
+  gate:
+    uses: ./.github/workflows/dormant-gate.yml
+    with:
+      run_while_dormant: ${{ inputs.run_while_dormant == true }}
+
   digest:
+    needs: gate
+    if: needs.gate.outputs.active == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20     # watchdog: the email broadcast is quick; fail fast if it stalls
     steps:

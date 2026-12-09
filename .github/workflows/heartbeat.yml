@@ -18,6 +18,14 @@ name: opinions-heartbeat
 # own issue, its own self-heal). Same family of problem -- a file that rots silently because nothing
 # in CI can refresh it -- but a separate verdict, so it never contaminates the stall signal or the
 # healthy-run ping. See the step comment below.
+#
+# DORMANT MODE (scripts/siteconfig.py DORMANT set). The funnel is paused on purpose, so a stale
+# scan is expected: heartbeat.py exits 6 instead of a stall code, and this job posts NO stall alert
+# and NO stall comment (not "Recovered" either, which would be just as false). What it watches
+# instead is the keepalive: the daily marker commit (maintain.yml's ungated keepalive job) that is,
+# while dormant, the only thing stopping GitHub from disabling every cron here after 60 days. That
+# check (exit 7, its own issue, its own self-heal) runs in both modes. A healthy dormant run, with a
+# fresh keepalive, still pings the external monitor. The skill-manifest check is untouched.
 
 on:
   schedule:
@@ -121,7 +129,47 @@ jobs:
             bash scripts/gh_retry.sh issue close "$n" --repo "$GITHUB_REPOSITORY" || true
           done
 
+      # --- Third signal, both modes: the keepalive marker's age. --------------------------------
+      # .github/keepalive.txt is rewritten daily by the keepalive job in maintain.yml, the commit
+      # that keeps GitHub from auto-disabling every scheduled workflow after 60 days without
+      # repository activity. While the site is dormant it is the only such activity left, so a
+      # dead keepalive is the failure that would silently take every cron down, this one included.
+      # Exit 7 = stale, missing or unreadable (threshold siteconfig.KEEPALIVE_MAX_AGE_HOURS).
+      - name: Check the keepalive marker's age
+        id: ka
+        run: |
+          set +e
+          python scripts/heartbeat.py --keepalive
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          set -e
+
+      - name: Alert on a stale keepalive
+        if: ${{ steps.ka.outputs.code == '7' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body=$(cat scripts/keepalive_alert.md 2>/dev/null || echo "The keepalive marker check failed; see the run log.")
+          title="Keepalive marker is stale"
+          num=$(bash scripts/gh_retry.sh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title $title" --json number --jq '.[0].number // empty' 2>/dev/null || echo "")
+          if [ -n "$num" ]; then
+            bash scripts/gh_retry.sh issue comment "$num" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            bash scripts/gh_retry.sh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
+
+      - name: Close the stale-keepalive issue once the marker is fresh
+        if: ${{ steps.ka.outputs.code == '0' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Keepalive marker is stale"
+          for n in $(bash scripts/gh_retry.sh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title $title" --json number --jq '.[].number' 2>/dev/null || true); do
+            bash scripts/gh_retry.sh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "Recovered: the keepalive marker is fresh again." || true
+            bash scripts/gh_retry.sh issue close "$n" --repo "$GITHUB_REPOSITORY" || true
+          done
+
       # Healthy: close any open heartbeat issue (self-heal) and ping the optional external monitor.
+      # Never on a dormant run (exit 6): that is not a recovery, and the stall issue is left alone.
       - name: Recover and ping
         if: ${{ steps.hb.outputs.code == '0' }}
         env:
@@ -134,5 +182,24 @@ jobs:
             bash scripts/gh_retry.sh issue close "$n" --repo "$GITHUB_REPOSITORY" || true
           done
           if [ -n "$HEARTBEAT_PING_URL" ]; then
+            curl -fsS -m 15 "$HEARTBEAT_PING_URL" >/dev/null 2>&1 && echo "external monitor pinged" || echo "external ping skipped (host not reachable/allow-listed)"
+          fi
+
+      # Dormant (exit 6): no stall verdict, so nothing is posted to the stall issue -- neither an
+      # alert nor a "Recovered". A run whose keepalive is fresh is still a healthy run of the one
+      # thing that has to keep working, so it pings the external monitor like a healthy live run.
+      - name: Dormant summary and ping
+        if: ${{ steps.hb.outputs.code == '6' }}
+        env:
+          HEARTBEAT_PING_URL: ${{ secrets.HEARTBEAT_PING_URL }}
+          KEEPALIVE: ${{ steps.ka.outputs.code }}
+        run: |
+          {
+            echo "## Heartbeat: dormant"
+            echo ""
+            echo "The site is paused (scripts/siteconfig.py DORMANT), so the funnel stall check is off:"
+            echo "no stall alert and no stall comment. Keepalive check: exit ${KEEPALIVE:-?} (0 = fresh)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$KEEPALIVE" = "0" ] && [ -n "$HEARTBEAT_PING_URL" ]; then
             curl -fsS -m 15 "$HEARTBEAT_PING_URL" >/dev/null 2>&1 && echo "external monitor pinged" || echo "external ping skipped (host not reachable/allow-listed)"
           fi

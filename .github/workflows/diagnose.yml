@@ -25,10 +25,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  diagnose:
-    # Only diagnose issues opened by our own monitors; ignore human-filed issues entirely.
+  # Dormant mode: skip the diagnosis while scripts/siteconfig.py DORMANT is set (it is a paid Fable
+  # call). Not dispatchable, so there is no run_while_dormant override: a diagnosis is an aid, and
+  # one skipped while paused is not owed later. The login guard sits on the gate too, so a
+  # human-filed issue starts no job at all. See .github/workflows/dormant-gate.yml.
+  gate:
     if: ${{ github.event.issue.user.login == 'github-actions[bot]' }}
+    uses: ./.github/workflows/dormant-gate.yml
+
+  diagnose:
+    needs: gate
+    # Only diagnose issues opened by our own monitors; ignore human-filed issues entirely.
+    if: ${{ needs.gate.outputs.active == 'true' && github.event.issue.user.login == 'github-actions[bot]' }}
     runs-on: ubuntu-latest
+    env:
+      RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
     timeout-minutes: 15    # the call runs through the Batch API (50% cheaper), so the job polls for
                            # the result -- usually minutes; diagnose.py caps its wait at DIAGNOSE_BATCH_SEC (480s)
     steps:
