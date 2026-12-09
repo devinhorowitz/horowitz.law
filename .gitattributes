@@ -1,0 +1,8 @@
+# Check every text file out with LF line endings on every platform. The site's ?v= asset tokens
+# and CSP hashes are sha256 of the exact committed bytes, so a CRLF checkout (git's autocrlf
+# default on Windows) makes scripts/check_site.py report stale tokens that are not stale.
+* text=auto eol=lf
+
+# vCards are CRLF by specification (RFC 6350) and are committed that way: store and check them
+# out byte for byte, with no line-ending conversion in either direction.
+*.vcf -text

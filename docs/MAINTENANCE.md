@@ -219,7 +219,14 @@ Run by hand, from the Actions tab:
   spliced verbatim into the other pages by render, with its `sha256` allow-listed in the
   `_headers` CSP. If you edit that script, regenerate its hash and set it in `_headers` in
   the same commit; the ci `check_site` step fails until they match, and prints the exact
-  hash to use.
+  hash to use. The home page's inline `<script type="speculationrules">` block needs its own
+  hash in the same `script-src` for the same reason: Chrome ignores `'inline-speculation-rules'`
+  once `script-src` lists any hash. `check_site` requires that hash too.
+- The CSP enforces Trusted Types (`require-trusted-types-for 'script'`). Any script-URL or HTML
+  sink a page script adds must go through a narrow named policy, the way `app.js` registers the
+  service worker through `horowitz-sw` (it returns `/sw.js` and throws on anything else). A plain
+  string is refused, and the feature silently fails. If you ever add a `trusted-types` allow-list
+  to the CSP, list every policy the scripts create; `check_site` fails until you do.
 - Cloudflare: Rocket Loader and Email Address Obfuscation must stay off. Both rewrite the
   HTML and inject scripts that break the hash-based Content Security Policy. The apex and
   `www` records stay proxied for certificate issuance, and the CAA record must include

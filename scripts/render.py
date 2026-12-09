@@ -84,7 +84,9 @@ STATIC_PAGES = [os.path.join(WEB, p) for p in
 
 
 def _rel(p):
-    return os.path.relpath(p, REPO)
+    # Forward slashes on every platform: these are compared with workflow add-paths and staged by
+    # git, and a Windows relpath ("public\\o") would never match them.
+    return os.path.relpath(p, REPO).replace(os.sep, "/")
 
 
 # The complete set of paths render() creates or maintains, as repo-relative paths -- the ONE source
