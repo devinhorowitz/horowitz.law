@@ -119,6 +119,11 @@ Feature candidates:
   pages.dev differential localized it to the horowitz.law zone layer. Hunt order: Rules >
   Overview; Zero Trust > Access > Applications (the CORS panel); Rules > Snippets; the zone's
   Workers Routes; legacy Page Rules. Enumerate first, change nothing.
+- Cloudflare: the edge still holds the old `/sw.js` (`gaw-v3`) immutable, from the retired
+  `/*.js` rule. The worker now lives at `/service-worker.js` and `/sw.js` is a byte-identical
+  copy, so nothing is broken. Delete `public/sw.js` once that entry has aged out (December 2027),
+  or sooner after a purge of `/sw.js`. MAINTENANCE.md, "Asset versioning", lists the companion
+  edits.
 - Ko-fi: the one-line colophon sponsor swap, once the URL exists.
 - devin@horowitz.law via Cloudflare Email Routing: still an open question.
 - LinkedIn cadence from the Monday digest: a habit, not code; permalinks already unfurl with

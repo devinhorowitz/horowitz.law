@@ -379,7 +379,7 @@ guards `LEGISCAN_SESSIONLIST_MIN` / `LEGISCAN_MASTERLIST_MIN` (seconds; default 
 - **Shipped:** the core funnel (`scripts/legislation.py`) and its hermetic tests
   (`scripts/test_legislation.py`); the public `/legislation` page and `legislation.xml` feed
   (rendered by `scripts/render.py`, registered in `siteconfig.PAGES` and `check_site.py`, covered
-  by the CI idempotency and CSP/token guards); and the weekly `legislation.yml` workflow with its
+  by the CI idempotency and CSP/hashed-asset guards); and the weekly `legislation.yml` workflow with its
   review-PR wiring; and the **federal statute overlay** (`LEGISLATION_STATES=GA,US`) — the FAAAA /
   motor-carrier and federal-jurisdiction statutes that reach a Georgia practice, screened strictly,
   rendered with a `U.S.` jurisdiction label beside the Georgia core on the same page. Add the key

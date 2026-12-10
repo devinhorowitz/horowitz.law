@@ -68,8 +68,11 @@ folder drag, so upload `.gitignore`, `.well-known/`, and `.github/` files indivi
   link list and the sitemap's static URLs. One place for the copy and the page list that
   appear across pages.
 - `scripts/*.py`: the pipeline, the renderer, and the helpers.
-- `app.js`, `opinions.js`, `subscribe.js`, `sw.js`, `base.css`, `functions/*`: front end,
-  the service worker, and the subscribe serverless function.
+- `app.js`, `opinions.js`, `subscribe.js`, `base.css`, `service-worker.js`, `functions/*`:
+  front end, the service worker, and the subscribe serverless function. Pages load the first
+  four from their content-hashed copies under `a/` (see "Asset versioning" below), so after
+  editing one run `python3.13 scripts/check_site.py --fix` or render. `sw.js` is a
+  byte-identical copy of `service-worker.js`, never edited on its own.
 - Config and assets: `_headers`, `_redirects`, `wrangler.toml`, `robots.txt`, both
   manifests, `ruff.toml`, `lighthouserc.json`, `.gitignore`, `.lycheeignore`, the
   workflows, `.github/dependabot.yml`, `.well-known/mta-sts.txt`, `humans.txt`,
@@ -97,7 +100,10 @@ folder drag, so upload `.gitignore`, `.well-known/`, and `.github/` files indivi
 - From `siteconfig.py` `DORMANT` (see "Dormant mode" below): `health.txt`, the `dormant` marker
   regions on `opinions.html`, `legislation.html`, `subscribe.html`, `follow.html` and `index.html`,
   a sentence in `opinions.xml`'s description, and the `dormant` flag in `api/feed.json`.
-- render also stamps the footer year and the asset `?v=` cache tokens on every page.
+- From `base.css`, `app.js`, `opinions.js` and `subscribe.js`: their content-hashed copies
+  `a/<stem>.<hash>.<ext>` (see "Asset versioning" below). render writes the current copies,
+  deletes stale ones, and points every page at the current names.
+- render also stamps the footer year on every page.
 
 ### Auto-written state, never hand-edit (committed on purpose, for transparency)
 
@@ -142,6 +148,64 @@ and consumes; they are never committed.
   caution note on it first — read that, then merge (or close) by hand.
 - **Tune the pipeline** (model ids, budgets, thresholds). These live in repository
   Variables, documented in PIPELINE.md, not in the code.
+- **Edit the stylesheet or a script** (`base.css`, `app.js`, `opinions.js`, `subscribe.js`).
+  Edit the source at `public/<name>`, then run `python3.13 scripts/check_site.py --fix` (or
+  `python3.13 scripts/render.py`) and upload the source together with the new `a/` copy, the
+  removed old copy, and every page it restamped. Or upload the source alone and let
+  render-sync open the PR. Never rename or edit a file in `a/` by hand.
+- **Change the service worker.** Edit `public/service-worker.js`, bump its `CACHE` constant
+  if the strategy changed, run `python3.13 scripts/check_site.py --fix` (it copies the file
+  over `sw.js`), and upload both.
+
+## Asset versioning
+
+The stylesheet and the three page scripts are served from content-hashed filenames. Each keeps
+its editable source at `public/<name>` (for example `public/app.js`). A byte-identical copy is
+served from `public/a/<stem>.<hash>.<ext>` (for example `/a/app.d5bc2e1d4f.js`), where `<hash>` is
+the first 10 hex characters of the source's sha256. Every page references the copy and never the
+source. `_headers` makes `/a/*` immutable for a year. It is the only immutable rule, and no other
+rule may match `/a/*`. Everything else, the sources and the service worker included, keeps
+Pages' default revalidating cache.
+
+**Why filenames, not `?v=` tokens.** Until December 2026 the pages loaded `/app.js?v=<hash>`, and
+`/*.css` and `/*.js` were immutable. Pages ignores the query string. During a deploy, an edge
+still holding the previous deployment (Boston, in the incident) answered `/app.js?v=<new>` with the
+**old** file, and the immutable header kept that wrong pairing cached for a year. PR #380 escaped
+it only by cutting a fresh token. A hashed filename that the old deployment does not have is a 404,
+and Pages serves a 404 with `no-store`. So the same race now costs one uncached miss instead of a
+year-long poisoned entry.
+
+**The stuck worker.** The same `/*.js` rule matched `/sw.js`. An edge kept serving the old worker
+(`CACHE` `gaw-v3`) immutable, so the `gaw-v4` change in PR #379 never reached visitors, and a
+deploy does not evict an edge entry. The worker therefore moved to `/service-worker.js`. That is a
+new URL with no cached entry anywhere, and no immutable rule matches it. `app.js` registers it
+through the `horowitz-sw` Trusted Types policy, which allows exactly that string. Registering the
+new URL replaces an old `/sw.js` registration at the same scope. `public/sw.js` stays as a
+byte-identical copy (check_site enforces it), so a browser whose registration still points at
+`/sw.js` keeps updating to the current worker. **`sw.js` can be deleted** once the old immutable
+edge entry for it has aged out, a year after it was cached, so not before December 2027. It can go
+sooner after a Cloudflare cache purge of `/sw.js`. When you delete it, point `ci.yml`'s
+`node --check public/sw.js` at `public/service-worker.js`, and drop `SW_LEGACY` from
+`check_site.py`, `sw.js` from render's `_WORKERS`, and the `sw.js` assertion from
+`scripts/test_service_worker.mjs`.
+
+**What enforces it.** render writes the current copies, prunes `a/` of everything else, and
+rewrites every page reference. A bare `/app.js`, a legacy `/app.js?v=...`, and an older
+`/a/app.<hash>.js` all become the current name. `public/a` is in `render.OUTPUT_PATHS` and
+therefore in every render-committing workflow's add-paths. `check_site.py` fails when:
+
+- a reference is stale or missing, or is still a `?v=` reference;
+- a copy is missing or differs from its source;
+- a stale copy remains in `a/`;
+- a `?v=` reference to these assets remains anywhere under `public/`;
+- the `_headers` rules overlap or put `immutable` anywhere but `/a/*`;
+- `sw.js` differs from `service-worker.js`.
+
+`--fix` repairs everything except the `_headers` rules and a `?v=` reference outside an
+`href`/`src` attribute.
+
+`/ga-alert-coverage/` is a separate page with its own `coverage.js?v=...`. It is outside this
+scheme and now gets the default revalidating cache.
 
 ## The workflows
 
@@ -340,15 +404,17 @@ It is never a repo Variable: the value that runs is the value in review.
 - render-sync owns every generated page. Never hand-upload a single regenerated page in
   isolation; it will drift from `opinions.json` or be overwritten on the next render. Let
   render-sync produce them, or upload the source and all regenerated files together.
-- The `o/*.html` permalinks and `areas/*.json` slices are fully managed by render, which
-  creates, updates, and deletes them. Do not add or remove them by hand.
+- The `o/*.html` permalinks, the `areas/*.json` slices and the `a/` asset copies are fully
+  managed by render, which creates, updates, and deletes them. Do not add or remove them by hand.
 - Internal links use extensionless clean URLs (`/archive`, `/o/<cluster_id>`), which
   Cloudflare Pages serves from the matching `.html` file. Link to `/archive`, not
   `/archive.html`.
 - The committed state files are written by the pipeline and kept public on purpose. Do not
   hand-edit them.
-- The service worker `sw.js` is the one script render does not cache-stamp, by design. When
-  you change its caching strategy, bump its `CACHE` constant by hand.
+- The service worker `service-worker.js` (with its copy `sw.js`) is the one script that is never
+  hashed, by design: a worker must keep a stable URL. When you change its caching strategy,
+  bump its `CACHE` constant by hand. Never give it a Cache-Control rule other than `no-cache`
+  in `_headers`; `check_site` enforces this.
 - Every page carries one identical inline pre-paint script, kept on `opinions.html` and
   spliced verbatim into the other pages by render, with its `sha256` allow-listed in the
   `_headers` CSP. If you edit that script, regenerate its hash and set it in `_headers` in
@@ -358,7 +424,8 @@ It is never a repo Variable: the value that runs is the value in review.
   once `script-src` lists any hash. `check_site` requires that hash too.
 - The CSP enforces Trusted Types (`require-trusted-types-for 'script'`). Any script-URL or HTML
   sink a page script adds must go through a narrow named policy, the way `app.js` registers the
-  service worker through `horowitz-sw` (it returns `/sw.js` and throws on anything else). A plain
+  service worker through `horowitz-sw` (it returns `/service-worker.js` and throws on anything
+  else; `check_site` pins that exact string). A plain
   string is refused, and the feature silently fails. If you ever add a `trusted-types` allow-list
   to the CSP, list every policy the scripts create; `check_site` fails until you do.
 - Cloudflare: Rocket Loader and Email Address Obfuscation must stay off. Both rewrite the
