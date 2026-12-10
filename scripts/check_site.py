@@ -18,6 +18,16 @@ What it guards, and why each exists:
      If the CSP carries a `trusted-types` allow-list, every policy name the
      site's scripts create must be on it.
 
+  1b. No Trusted Types policy named 'default'. The CSP enforces
+     require-trusted-types-for 'script', and the browser passes every raw string
+     that reaches an HTML, script or script-URL sink on the page through the
+     default policy, so a pass-through one (createHTML: s => s) switches the
+     protection off for that whole page. /ga-alert-coverage/ shipped exactly
+     that. Build DOM with createElement and text instead, or, where a sink is
+     unavoidable, use a narrow named policy that vouches for one exact value
+     (app.js's `horowitz-sw`). Every public .js/.mjs file and every inline
+     <script> block on an HTML page is scanned.
+
   2. Hashed asset filenames. base.css / app.js / opinions.js / subscribe.js and
      the four home-page portraits (devin-dark / devin-light, .avif and .webp) are
      edited at public/<name> but served from byte-identical copies at
@@ -104,16 +114,20 @@ SW = "service-worker.js"
 SW_LEGACY = "sw.js"
 IMMUTABLE_CC = "public, max-age=31536000, immutable"
 
-_INLINE_RE = re.compile(r"<script>(.*?)</script>", re.S | re.I)
+# Closing tags: browsers end a script at "</script" followed by whitespace, "/" or ">", so the
+# patterns accept "</script >" and the like, not only the literal "</script>".
+_INLINE_RE = re.compile(r"<script>(.*?)</script\b[^>]*>", re.S | re.I)
 # Inline speculation rules. Chrome ignores the 'inline-speculation-rules' keyword once
 # script-src lists any hash (as it ignores 'unsafe-inline'), so each block needs its own
 # hash in the CSP too -- without it the browser refuses the rules and logs a CSP error.
-_SPEC_RE = re.compile(r"""<script\b[^>]*\btype\s*=\s*["']?speculationrules["']?[^>]*>(.*?)</script>""",
+_SPEC_RE = re.compile(r"""<script\b[^>]*\btype\s*=\s*["']?speculationrules["']?[^>]*>(.*?)</script\b[^>]*>""",
                       re.S | re.I)
 # Trusted Types policies the site's own scripts create. If the CSP ever gains a `trusted-types`
 # allow-list, every one of them must be on it, or createPolicy throws and (for horowitz-sw) the
 # service worker silently never registers again.
-_TT_POLICY_RE = re.compile(r"""createPolicy\(\s*["']([^"']+)["']""")
+_TT_POLICY_RE = re.compile(r"""createPolicy\s*\(\s*["'`]([^"'`]+)["'`]""")
+# Any <script> element's body (inline JS, whatever its attributes), for the default-policy scan.
+_SCRIPT_BODY_RE = re.compile(r"<script\b[^>]*>(.*?)</script\b[^>]*>", re.S | re.I)
 _CSP_HASH_RE = re.compile(r"'sha256-([A-Za-z0-9+/=]+)'")
 
 
@@ -191,6 +205,22 @@ def check_csp(errors):
         errors.append("_headers CSP carries stale script hash(es) no page uses: %s. "
                       "Remove them so the allow-list stays exactly as wide as the pages' "
                       "inline scripts." % ", ".join("sha256-" + s for s in sorted(stale)))
+
+
+def check_tt_default_policy(errors):
+    """Item 1b above: no site script may create the Trusted Types policy named 'default'. Unlike
+    the allow-list check in check_csp this runs whatever the CSP says, because the CSP has no
+    `trusted-types` directive to stop it and the browser would accept the policy silently."""
+    sources = [(js, _read(js)) for js in _web_files((".js", ".mjs"))]
+    sources += [(page, "\n".join(_SCRIPT_BODY_RE.findall(_read(page))))
+                for page in _web_files((".html",))]
+    for name, text in sources:
+        if "default" in _TT_POLICY_RE.findall(text):
+            errors.append("%s creates a Trusted Types policy named 'default', which every raw "
+                          "string reaching an HTML or script sink on the page passes through, so "
+                          "it disables the CSP's require-trusted-types-for 'script' there. Build "
+                          "the DOM with createElement/textContent instead, or use a narrow named "
+                          "policy" % name)
 
 
 def _web_files(exts=None):
@@ -796,6 +826,7 @@ def main(argv):
         errors = []  # the fix pass rewrote copies and references; verify everything fresh below
     check_scripts_dir(errors)
     check_csp(errors)
+    check_tt_default_policy(errors)
     check_assets(errors, fix=False)
     check_query_tokens(errors)
     check_service_worker(errors, fix=False)
@@ -810,8 +841,8 @@ def main(argv):
         for e in errors:
             print("  ! " + e)
         return 1
-    print("check_site: CSP hash, hashed assets, no ?v= tokens, service worker, _headers, scripts/ "
-          "names, XML, manifests, and render-output lists all check out")
+    print("check_site: CSP hash, Trusted Types policies, hashed assets, no ?v= tokens, service worker, "
+          "_headers, scripts/ names, XML, manifests, and render-output lists all check out")
     return 0
 
 
