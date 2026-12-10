@@ -28,17 +28,25 @@ What it guards, and why each exists:
      (app.js's `horowitz-sw`). Every public .js/.mjs file and every inline
      <script> block on an HTML page is scanned.
 
-  2. Hashed asset filenames. base.css / app.js / opinions.js / subscribe.js are
+  2. Hashed asset filenames. base.css / app.js / opinions.js / subscribe.js and
+     the four home-page portraits (devin-dark / devin-light, .avif and .webp) are
      edited at public/<name> but served from byte-identical copies at
      public/a/<stem>.<hash>.<ext> (hash = first 10 hex of sha256 of the source),
      which _headers caches immutable for a year. Correctness rests on the
      filename changing whenever the content does, so the check is deterministic:
-     every page under public/ must reference /a/<stem>.<current hash>.<ext>; each
-     copy must exist and equal its source byte for byte; no other file may sit in
-     public/a/ (a stale copy); and no ?v= reference to these assets may remain
-     anywhere (Pages ignores the query string, which is what let a deploy race
-     pin an old file for a year). `--fix` rewrites the copies and the references,
-     as render does. No human memory in the loop.
+     every href, src or srcset reference on every page under public/ must name
+     /a/<stem>.<current hash>.<ext>; each copy must exist and equal its source
+     byte for byte; no other file may sit in public/a/ (a stale copy); and no ?v=
+     reference to these assets may remain anywhere (Pages ignores the query
+     string, which is what let a deploy race pin an old file for a year).
+     `--fix` rewrites the copies and the references, as render does. No human
+     memory in the loop.
+
+  2a. No ?v= query on a same-origin URL anywhere in public/ HTML (outside
+     public/ga-alert-coverage/, a separate page with its own scheme). Pages
+     ignores the query string, so a token busts nothing: on a long-cached file
+     it can pin old bytes at the edge, and on a revalidated one it is noise. A
+     file that needs versioning joins the hashed assets instead.
 
   2b. The service worker lives at /service-worker.js (a URL never cached
      immutable). app.js registers exactly that string through its `horowitz-sw`
@@ -47,7 +55,9 @@ What it guards, and why each exists:
 
   2c. _headers: exactly one rule, /a/*, sets an immutable Cache-Control; no two
      rules that match the same path set the same header (Pages emits both values
-     when rules overlap); and a rule may give a worker URL only a no-cache policy.
+     when rules overlap, so an extension rule such as /*.webp or /*.js would
+     double Cache-Control on the hashed copies); and a rule may give a worker URL
+     only a no-cache policy.
 
   3. No stray filenames in scripts/. A hand upload once landed a duplicate with
      a space in its name; py_compile happily compiles such a file, so the smoke
@@ -87,8 +97,15 @@ WEB = os.path.join(REPO, "public")   # deployed web root; served files live here
 PAGES = ["index.html", "resume.html", "colophon.html", "opinions.html",
          "archive.html", "subscribe.html", "404.html", "follow.html",
          "changes.html", "stats.html", "digests.html", "legislation.html"]
-ASSETS = ["base.css", "app.js", "opinions.js", "subscribe.js"]
+# The hashed assets: the stylesheet, the page scripts, and the home page's portraits (binary; the
+# copies are byte-for-byte). render.py derives the same set from the web root (every .css, .js,
+# .avif and .webp there bar the service worker); scripts/test_hashed_assets.py asserts they agree.
+ASSETS = ["base.css", "app.js", "opinions.js", "subscribe.js",
+          "devin-dark.avif", "devin-dark.webp", "devin-light.avif", "devin-light.webp"]
 ASSET_DIR = "a"   # served copies live at public/a/<stem>.<hash>.<ext>
+# Directories under public/ that belong to separate pages with their own asset scheme, exempt from
+# the no-?v= rule (item 2a): /ga-alert-coverage/ loads its own coverage.js?v=...
+FOREIGN_DIRS = ("ga-alert-coverage/",)
 HEADERS_PATH = os.path.join(WEB, "_headers")
 HASH_LEN = 10   # hex chars of sha256 in the hashed filename; plenty against collision here
 # The service worker's canonical file, and the legacy copy kept byte-identical so a browser whose
@@ -218,19 +235,58 @@ def _web_files(exts=None):
     return sorted(out)
 
 
+# Where a page names a URL: an href or src value is one URL (group 1); a srcset value (group 2;
+# imagesrcset on a preload matches too) is a list of candidates, each a URL with optional
+# descriptors ("1x", "640w"), split by _SRCSET_CANDIDATE_RE.
+_URL_ATTR_RE = re.compile(r'(?:href|src)="([^"]*)"|srcset="([^"]*)"')
+# One srcset candidate per match, as the HTML parser reads it: skip whitespace and commas, take the
+# run of non-whitespace as the URL (trailing commas end the candidate and are not part of the URL),
+# then skip the descriptors up to the next comma outside parentheses. Group 1 is the URL.
+_SRCSET_CANDIDATE_RE = re.compile(r"""
+    [\s,]*
+    (\S*?)
+    (?: ,+ (?=\s|\Z)
+      | (?=\s|\Z) (?: [^,(] | \( [^)]* \)? )*
+    )""", re.X)
+
+
+def _attr_url_spans(doc):
+    """(start, end) of every URL in an href, src or srcset attribute of `doc`."""
+    for m in _URL_ATTR_RE.finditer(doc):
+        if m.group(1) is not None:
+            yield m.span(1)
+            continue
+        base = m.start(2)
+        for c in _SRCSET_CANDIDATE_RE.finditer(m.group(2)):
+            if c.group(1):
+                yield base + c.start(1), base + c.end(1)
+
+
 def _ref_re(name):
-    """An href/src reference to asset `name` in any form: bare (/app.js), ?v=-tokened
-    (/app.js?v=...), or hashed under /a/ with any hash (/a/app.<hex>.js). Group 2 is the hash of
-    the hashed form; group 3 the ?v= suffix of the tokened form."""
+    """A whole URL (use with fullmatch) naming asset `name` in any form: bare (/app.js), ?v=-tokened
+    (/app.js?v=...), or hashed under /a/ with any hash (/a/app.<hex>.js). Group 1 is the hash of
+    the hashed form; group 2 the ?v= suffix of the tokened form."""
     stem, ext = os.path.splitext(name)
-    return re.compile(r'((?:href|src)=")/(?:a/%s\.([0-9a-f]+)%s|%s(\?v=[^"]*)?)(")'
-                      % (re.escape(stem), re.escape(ext), re.escape(name)))
+    return re.compile(r'/(?:a/%s\.([0-9a-f]+)%s|%s(\?v=.*)?)'
+                      % (re.escape(stem), re.escape(ext), re.escape(name)), re.S)
+
+
+def _asset_ref_spans(doc, refs):
+    """(start, end, asset, match) for every href, src or srcset URL in `doc` that names an asset,
+    given `refs` = {asset: _ref_re(asset)}."""
+    for start, end in _attr_url_spans(doc):
+        for a, rx in refs.items():
+            m = rx.fullmatch(doc, start, end)
+            if m:
+                yield start, end, a, m
+                break
 
 
 def check_assets(errors, fix=False):
     """The hashed-copy invariants (item 2 above). With fix: write missing or differing copies,
     delete stale ones, and rewrite every page reference to the current hashed filename. A ?v=
-    reference outside an href/src attribute cannot be rewritten mechanically; it is only reported."""
+    reference outside an href, src or srcset attribute cannot be rewritten mechanically; it is only
+    reported."""
     adir = os.path.join(WEB, ASSET_DIR)
     want = {}                                    # asset -> (hashed filename, source bytes)
     for a in ASSETS:
@@ -273,46 +329,82 @@ def check_assets(errors, fix=False):
                           "a new asset render.py picked up, add it to check_site.ASSETS first: "
                           "--fix would delete the copy the pages now load" % (ASSET_DIR, fn))
 
-    # 3. Every href/src reference, on every page under public/, names the current copy.
-    refs = {a: _ref_re(a) for a in want}
+    # 3. Every href, src or srcset reference, on every page under public/, names the current copy.
+    refs = {a: _ref_re(a) for a in sorted(want)}
     for p in _web_files((".html",)):
         doc = _read(p)
-        new = doc
-        for a, (fn, _data) in sorted(want.items()):
-            url = "/%s/%s" % (ASSET_DIR, fn)
-            if fix:
-                new = refs[a].sub(lambda m, u=url: m.group(1) + u + m.group(4), new)
+        parts, last = [], 0
+        for start, end, a, m in _asset_ref_spans(doc, refs):
+            found, url = m.group(0), "/%s/%s" % (ASSET_DIR, want[a][0])
+            if found == url:
                 continue
-            for m in refs[a].finditer(doc):
-                found = m.group(0)[len(m.group(1)):-1]
-                if found == url:
-                    continue
-                if m.group(3):
-                    errors.append("%s: %s is a ?v= reference; it must be the hashed copy %s "
-                                  "(run scripts/check_site.py --fix)" % (p, found, url))
-                elif m.group(2) is None:
-                    errors.append("%s: %s is referenced directly; it must be the hashed copy %s "
-                                  "(run scripts/check_site.py --fix)" % (p, found, url))
-                else:
-                    errors.append("%s: %s is stale; the source's content hash makes it %s "
-                                  "(run scripts/check_site.py --fix)" % (p, found, url))
-        if fix and new != doc:
-            safeio.atomic_write_text(os.path.join(WEB, p), new)
+            if fix:
+                parts += [doc[last:start], url]
+                last = end
+            elif m.group(2) is not None:
+                errors.append("%s: %s is a ?v= reference; it must be the hashed copy %s "
+                              "(run scripts/check_site.py --fix)" % (p, found, url))
+            elif m.group(1) is None:
+                errors.append("%s: %s is referenced directly; it must be the hashed copy %s "
+                              "(run scripts/check_site.py --fix)" % (p, found, url))
+            else:
+                errors.append("%s: %s is stale; the source's content hash makes it %s "
+                              "(run scripts/check_site.py --fix)" % (p, found, url))
+        if parts:
+            safeio.atomic_write_text(os.path.join(WEB, p), "".join(parts) + doc[last:])
             print("stamped current hashed asset URLs into %s" % p)
 
     # 4. No ?v= reference to these assets anywhere else (a script, a manifest, a feed, a page
-    #    outside an href/src attribute). Pages ignores the query string, which is exactly how a
-    #    deploy race pinned an old file for a year. href/src hits were reported precisely above.
+    #    outside an href, src or srcset attribute). Pages ignores the query string, which is
+    #    exactly how a deploy race pinned an old file for a year. A page's attribute references
+    #    were reported precisely above, so they are cut out (newlines kept, so line numbers hold).
     leftover = re.compile(r"/(?:%s)\?v=" % "|".join(re.escape(a) for a in ASSETS))
     for p in _web_files((".html", ".js", ".css", ".json", ".webmanifest", ".xml", ".txt")):
-        for n, ln in enumerate(_read(p).splitlines(), 1):
-            if not leftover.search(ln):
-                continue
-            for r in refs.values():
-                ln = r.sub("", ln)
+        text = _read(p)
+        if not leftover.search(text):
+            continue
+        if p.endswith(".html"):
+            for start, end, _a, _m in reversed(list(_asset_ref_spans(text, refs))):
+                text = text[:start] + "\n" * text.count("\n", start, end) + text[end:]
+        for n, ln in enumerate(text.splitlines(), 1):
             if leftover.search(ln):
                 errors.append("%s:%d: a ?v= reference to a hashed asset remains; reference "
                               "/%s/<stem>.<hash>.<ext> instead" % (p, n, ASSET_DIR))
+
+
+# A ?v= query (item 2a): group 1 is the URL it is attached to, group 2 the token. The URL is the run
+# of characters before it that cannot end a URL in HTML, CSS or a srcset (whitespace, quotes,
+# angle brackets, parentheses, "=" and ","), so an attribute name or a CSS url( is never swallowed.
+# Square brackets and the "&" and ";" of an HTML entity also stop it, so "[https://...]" or
+# "&quot;https://..." still yields the bare URL and an off-site host is recognized as off-site.
+_QUERY_TOKEN_RE = re.compile(r"""([^\s"'<>()=,\[\]&;]*)\?v=([^\s"'<>()&,]*)""")
+# The host of an absolute or protocol-relative URL.
+_URL_HOST_RE = re.compile(r"(?i)(?:[a-z][a-z0-9+.-]*:)?//([^/?#]*)")
+
+
+def check_query_tokens(errors):
+    """Item 2a: no ?v= query on a same-origin URL in any page under public/ outside FOREIGN_DIRS.
+    Another site's URL is skipped (a linked video's watch?v= is not ours to version), and so is a
+    ?v= on a hashed asset, which check_assets already reports with the exact fix."""
+    import siteconfig
+    host = re.sub(r"(?i)^[a-z]+://", "", siteconfig.SITE_URL).split("/")[0].lower()
+    own = {host, "www." + host}
+    for p in _web_files((".html",)):
+        if p.startswith(FOREIGN_DIRS):
+            continue
+        for n, ln in enumerate(_read(p).splitlines(), 1):
+            for m in _QUERY_TOKEN_RE.finditer(ln):
+                url = m.group(1)
+                h = _URL_HOST_RE.match(url)
+                if h and h.group(1).rsplit("@", 1)[-1].split(":")[0].lower() not in own:
+                    continue
+                if any(url.endswith("/" + a) for a in ASSETS):
+                    continue
+                errors.append("%s:%d: %s carries a ?v= query. Pages ignores the query string, so "
+                              "the token versions nothing and on a long-cached file can pin old "
+                              "bytes at the edge. Use the bare URL, or, if the file needs "
+                              "versioning, add it to the hashed assets under /%s/ "
+                              "(docs/MAINTENANCE.md, Asset versioning)" % (p, n, m.group(0), ASSET_DIR))
 
 
 def check_service_worker(errors, fix=False):
@@ -386,7 +478,10 @@ def _pattern_re(pattern):
 
 
 def headers_problems(text, paths):
-    """Item 2c for _headers `text`, evaluated against the URL `paths`. Returns problem strings."""
+    """Item 2c for _headers `text`, evaluated against the URL `paths`. Returns problem strings.
+    check_headers passes _served_paths(), which carries a synthetic hashed name per asset, so a rule
+    by extension (/*.webp, /*.css) that would also match the copies under /a/ is caught even where
+    no such copy exists yet."""
     a_pat = "/%s/*" % ASSET_DIR
     rules = [(pat, _pattern_re(pat), hdrs) for pat, hdrs in parse_headers(text)]
     problems = []
@@ -410,9 +505,15 @@ def headers_problems(text, paths):
                     seen.setdefault(n, []).append((pat, v))
         for n, hits in sorted(seen.items()):
             if len(hits) > 1:
+                hint = ""
+                if any(h[0] == a_pat for h in hits):
+                    hint = ("; only %s may set it on a hashed copy, and an extension rule such as "
+                            "/*.webp or /*.js matches the copies under /%s/ too, so drop that rule "
+                            "(an unhashed file is safer on Pages' revalidating default)"
+                            % (a_pat, ASSET_DIR))
                 problems.append("%s matches %d rules (%s) that each set %s; overlapping rules "
-                                "duplicate the header" % (path, len(hits),
-                                                          ", ".join(h[0] for h in hits), n))
+                                "duplicate the header%s" % (path, len(hits),
+                                                            ", ".join(h[0] for h in hits), n, hint))
         if path in ("/" + SW, "/" + SW_LEGACY):
             for pat, v in seen.get("cache-control", []):
                 if "no-cache" not in v.lower():
@@ -727,6 +828,7 @@ def main(argv):
     check_csp(errors)
     check_tt_default_policy(errors)
     check_assets(errors, fix=False)
+    check_query_tokens(errors)
     check_service_worker(errors, fix=False)
     check_headers(errors)
     check_xml(errors)
@@ -739,8 +841,8 @@ def main(argv):
         for e in errors:
             print("  ! " + e)
         return 1
-    print("check_site: CSP hash, Trusted Types policies, hashed assets, service worker, _headers, "
-          "scripts/ names, XML, manifests, and render-output lists all check out")
+    print("check_site: CSP hash, Trusted Types policies, hashed assets, no ?v= tokens, service worker, "
+          "_headers, scripts/ names, XML, manifests, and render-output lists all check out")
     return 0
 
 

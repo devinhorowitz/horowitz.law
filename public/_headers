@@ -17,10 +17,12 @@
   X-Clacks-Overhead: GNU Terry Pratchett
 
 # Content-hashed assets: render.py (and check_site.py --fix) copy base.css, app.js,
-# opinions.js and subscribe.js to /a/<stem>.<sha256[:10]>.<ext>, and every page
-# references those names, so a file under /a/ never changes and is immutable for a
-# year. This is the ONLY immutable rule, and no other rule may set a header this rule
-# sets on /a/* (the /* security headers still apply there; check_site enforces both). The sources at /app.js etc. and the service worker at
+# opinions.js, subscribe.js and the home-page portraits (devin-dark/devin-light,
+# .avif and .webp) to /a/<stem>.<sha256[:10]>.<ext>, and every page references
+# those names, so a file under /a/ never changes and is immutable for a year. This
+# is the ONLY immutable rule, and no other rule may set a header this rule sets on
+# /a/* (the /* security headers still apply there; check_site enforces both). The
+# sources at /app.js, /devin-dark.webp etc. and the service worker at
 # /service-worker.js (and its legacy copy /sw.js) match no Cache-Control rule, so they
 # keep Pages' default revalidating cache: a deploy reaches them at once.
 # Why not ?v= tokens on /app.js, as before: Pages ignores the query string, so during
@@ -39,13 +41,14 @@
 /fonts/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
-# Images: 30 days (matches current live behavior).
-/*.webp
-  Cache-Control: public, max-age=2592000
-/*.jpg
-  Cache-Control: public, max-age=2592000
-/*.png
-  Cache-Control: public, max-age=2592000
+# Images: deliberately no rule. The portraits are served from their hashed copies
+# under /a/ (above). Every other image (the icons, the favicons, og-card.jpg) keeps a
+# stable bare URL, because manifests, og:image and crawlers name it, so it keeps
+# Pages' default revalidating cache and a replaced file reaches visitors on the next
+# deploy. The old 30-day /*.webp, /*.jpg and /*.png rules are gone: a deploy does
+# not evict an edge entry, so they kept a replaced image stale for up to a month,
+# and /*.webp also matched the /a/ copies and doubled their Cache-Control
+# (check_site fails on any such overlap).
 
 # Feeds: allow cross-origin RSS readers. (Live currently sends
 # Access-Control-Allow-Origin: * globally; scoping it here is the

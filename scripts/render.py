@@ -59,7 +59,7 @@ HEALTH_PATH = os.path.join(WEB, "health.txt")
 FOLLOW_PATH = os.path.join(WEB, "follow.html")
 INDEX_PATH  = os.path.join(WEB, "index.html")
 NOTFOUND_PATH = os.path.join(WEB, "404.html")
-# Content-hashed copies of the stylesheet and scripts, served immutable for a year from /a/ (see
+# Content-hashed copies of the stylesheet, scripts and portraits, served immutable for a year from /a/ (see
 # "Hashed asset copies" below). Fully managed by render, like o/: created, refreshed, and pruned.
 ASSET_DIR = os.path.join(WEB, "a")
 # Legislative Watch (a sibling feed to opinions; see scripts/legislation.py and docs/LEGISLATION.md).
@@ -118,32 +118,42 @@ OUTPUT_PATHS = sorted({_rel(p) for p in (
 _YEAR_RE = re.compile(r'(&copy;|\u00a9)\s*\d{4}')
 
 # Hashed asset copies. Each top-level stylesheet and script (base.css, app.js, opinions.js,
-# subscribe.js) keeps its editable source at public/<name> and is SERVED from a byte-identical copy
-# at public/a/<stem>.<hash>.<ext>, where <hash> is the first 10 hex chars of sha256(source) -- the
-# same scheme scripts/check_site.py enforces in CI. Every page reference is rewritten to that
-# filename (a bare /app.js, a legacy /app.js?v=..., or an older /a/app.<hash>.js all become the
-# current one), and _headers serves /a/* immutable for a year.
+# subscribe.js) and each home-page portrait (devin-dark/devin-light, .avif and .webp) keeps its
+# editable source at public/<name> and is SERVED from a byte-identical copy at
+# public/a/<stem>.<hash>.<ext>, where <hash> is the first 10 hex chars of sha256(source) -- the
+# same scheme scripts/check_site.py enforces in CI. Every page reference in an href, src or srcset
+# attribute is rewritten to that filename (a bare /app.js, a legacy /app.js?v=..., or an older
+# /a/app.<hash>.js all become the current one), and _headers serves /a/* immutable for a year.
 #
 # Why a filename and not the old ?v= query token: Pages ignores the query string, so during a
 # deploy an edge still holding the previous deployment answered /app.js?v=<new> with the OLD file,
 # and the immutable header pinned that wrong pairing for a year (seen on the Boston edge; PR #380
 # had to cut a fresh token to escape it). A hashed filename the old deployment does not have is a
 # 404, and Pages serves a 404 no-store, so the same race now costs one uncached miss, not a year.
+# The portraits had the same exposure under the old 30-day /*.webp rule: a deploy does not evict
+# an edge entry, so a tokened portrait could stay pinned to old bytes for a month.
 #
 # Restamping on every page write keeps a rendered page from pointing at copies older than the
 # sources -- the shell outside the markers is never otherwise touched, so an asset edit made
 # alongside a hand upload would otherwise leave the generated pages on the old copy. The two
 # implementations are deliberately independent (this one writes, check_site verifies), so a bug
 # here cannot blind the check there.
-# The set is read from the web root, so a newly added stylesheet or script is hashed without
-# editing this file (check_site's ASSETS must then learn it, or the new copy fails CI as unknown).
+# The set is read from the web root, so a newly added stylesheet, script or .avif/.webp image is
+# hashed without editing this file (check_site's ASSETS must then learn it, or the new copy fails
+# CI as unknown). Only those image formats: they are used solely as page images, while the .png
+# and .jpg files are named by URLs no page stamp can reach (the manifests' icons, og:image,
+# apple-touch-icon, crawlers' /favicon requests) and must keep stable bare URLs. The source of a
+# hashed image stays served too, so an absolute URL to it (the JSON-LD "image") keeps working.
 # The service worker is excluded deliberately: it must keep a stable URL, so it is never hashed
 # (service-worker.js, and sw.js, its byte-identical copy for registrations made before the move).
-# Sorted for a stable order -- stamping is per-asset, so order does not affect output.
+# Sorted for a stable order -- a reference matches one asset at most, so order does not affect
+# output.
 HASH_LEN = 10   # hex chars of sha256 in the hashed filename; plenty against collision here
 _WORKERS = ("service-worker.js", "sw.js")
+_HASHED_EXTS = (".css", ".js", ".avif", ".webp")
 _ASSETS = tuple(sorted(f for f in os.listdir(WEB)
-                       if f.endswith((".css", ".js")) and f not in _WORKERS))
+                       if f.endswith(_HASHED_EXTS) and f not in _WORKERS
+                       and os.path.isfile(os.path.join(WEB, f))))
 
 
 def _asset_hash(name):
@@ -157,21 +167,55 @@ def hashed_name(name, digest):
     return "%s.%s%s" % (stem, digest, ext)
 
 
-def _asset_ref_re(name):
-    """Any page reference to `name` in an href/src attribute: bare (/app.js), legacy-tokened
-    (/app.js?v=...), or hashed under /a/ with any hash (/a/app.<hex>.js)."""
+# The attributes whose values name an asset. An href or src value is one URL (group 1); a srcset
+# value (group 2; imagesrcset on a preload matches too) is a list of candidates, each a URL with
+# optional descriptors, so each candidate's URL is found by _SRCSET_CANDIDATE_RE below.
+_URL_ATTR_RE = re.compile(r'(?:href|src)="([^"]*)"|srcset="([^"]*)"')
+# One srcset candidate per match, following the HTML parsing rules: skip whitespace and commas,
+# take the run of non-whitespace as the URL (trailing commas end the candidate and are not part of
+# the URL), then skip the descriptors ("1x", "640w") up to the next comma outside parentheses.
+# Group 1 is the URL. "/a.avif 1x,/b.avif 2x" is two candidates; "/a.avif,/b.avif" is one URL.
+_SRCSET_CANDIDATE_RE = re.compile(r"""
+    [\s,]*
+    (\S*?)
+    (?: ,+ (?=\s|\Z)
+      | (?=\s|\Z) (?: [^,(] | \( [^)]* \)? )*
+    )""", re.X)
+
+
+def _attr_url_spans(doc):
+    """(start, end) of every URL in an href, src or srcset attribute of `doc`."""
+    for m in _URL_ATTR_RE.finditer(doc):
+        if m.group(1) is not None:
+            yield m.span(1)
+            continue
+        base = m.start(2)
+        for c in _SRCSET_CANDIDATE_RE.finditer(m.group(2)):
+            if c.group(1):
+                yield base + c.start(1), base + c.end(1)
+
+
+def _asset_url_re(name):
+    """A whole URL naming `name` in any form: bare (/app.js), legacy-tokened (/app.js?v=...), or
+    hashed under /a/ with any hash (/a/app.<hex>.js). Use with fullmatch."""
     stem, ext = os.path.splitext(name)
-    return re.compile(r'((?:href|src)=")/(?:a/%s\.[0-9a-f]+%s|%s(?:\?v=[^"]*)?)(")'
-                      % (re.escape(stem), re.escape(ext), re.escape(name)))
+    return re.compile(r'/(?:a/%s\.[0-9a-f]+%s|%s(?:\?v=.*)?)'
+                      % (re.escape(stem), re.escape(ext), re.escape(name)), re.S)
 
 
 def _stamp_assets(doc):
-    for a in _ASSETS:
-        if not os.path.exists(os.path.join(WEB, a)):
-            continue        # never let a missing optional asset break a render
-        url = "/a/" + hashed_name(a, _asset_hash(a))
-        doc = _asset_ref_re(a).sub(lambda m, u=url: m.group(1) + u + m.group(2), doc)
-    return doc
+    current = [(_asset_url_re(a), "/a/" + hashed_name(a, _asset_hash(a)))
+               for a in _ASSETS
+               if os.path.exists(os.path.join(WEB, a))]   # a missing asset never breaks a render
+    out, last = [], 0
+    for start, end in _attr_url_spans(doc):
+        url = doc[start:end]
+        for rx, cur in current:
+            if rx.fullmatch(url):
+                out += [doc[last:start], cur]
+                last = end
+                break
+    return "".join(out) + doc[last:]
 
 
 def _write_asset_copies():
