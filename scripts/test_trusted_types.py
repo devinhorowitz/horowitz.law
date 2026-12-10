@@ -83,6 +83,8 @@ def test_default_policy_forms():
         "lookalike.js": "trustedTypes.createPolicy('default-html', {}); // 'default' in a comment\n",
         "inline.html": "<!doctype html><p>x</p><script>trustedTypes.createPolicy('default',{createHTML:s=>s})</script>\n",
         "typed.html": '<script type="module">trustedTypes.createPolicy("default",{})</script>\n',
+        "spaced.html": "<script>trustedTypes.createPolicy('default',{})</script >\n",
+        "upper.html": "<SCRIPT>trustedTypes.createPolicy('default',{})</SCRIPT\n>\n",
         "prose.html": "<p>Never call <code>createPolicy('default', ...)</code> on this site.</p>\n",
     }):
         errors = run()
@@ -90,10 +92,12 @@ def test_default_policy_forms():
             check("a 'default' policy in %s fails" % name, has(errors, name, "named 'default'"), errors)
         check("an inline <script> creating one fails", has(errors, "inline.html", "named 'default'"), errors)
         check("a typed inline <script> creating one fails", has(errors, "typed.html", "named 'default'"), errors)
+        check("a closing tag with whitespace (</script >) still fails", has(errors, "spaced.html", "named 'default'"), errors)
+        check("an uppercase closing tag split across lines still fails", has(errors, "upper.html", "named 'default'"), errors)
         check("a named policy passes", not has(errors, "named.js"), errors)
         check("a policy merely named like default passes", not has(errors, "lookalike.js"), errors)
         check("prose outside a <script> passes", not has(errors, "prose.html"), errors)
-        check("exactly the seven offenders are reported", len(errors) == 7, errors)
+        check("exactly the nine offenders are reported", len(errors) == 9, errors)
 
 
 def test_runs_without_allow_list():

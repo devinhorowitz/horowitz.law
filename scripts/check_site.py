@@ -97,18 +97,20 @@ SW = "service-worker.js"
 SW_LEGACY = "sw.js"
 IMMUTABLE_CC = "public, max-age=31536000, immutable"
 
-_INLINE_RE = re.compile(r"<script>(.*?)</script>", re.S | re.I)
+# Closing tags: browsers end a script at "</script" followed by whitespace, "/" or ">", so the
+# patterns accept "</script >" and the like, not only the literal "</script>".
+_INLINE_RE = re.compile(r"<script>(.*?)</script\b[^>]*>", re.S | re.I)
 # Inline speculation rules. Chrome ignores the 'inline-speculation-rules' keyword once
 # script-src lists any hash (as it ignores 'unsafe-inline'), so each block needs its own
 # hash in the CSP too -- without it the browser refuses the rules and logs a CSP error.
-_SPEC_RE = re.compile(r"""<script\b[^>]*\btype\s*=\s*["']?speculationrules["']?[^>]*>(.*?)</script>""",
+_SPEC_RE = re.compile(r"""<script\b[^>]*\btype\s*=\s*["']?speculationrules["']?[^>]*>(.*?)</script\b[^>]*>""",
                       re.S | re.I)
 # Trusted Types policies the site's own scripts create. If the CSP ever gains a `trusted-types`
 # allow-list, every one of them must be on it, or createPolicy throws and (for horowitz-sw) the
 # service worker silently never registers again.
 _TT_POLICY_RE = re.compile(r"""createPolicy\s*\(\s*["'`]([^"'`]+)["'`]""")
 # Any <script> element's body (inline JS, whatever its attributes), for the default-policy scan.
-_SCRIPT_BODY_RE = re.compile(r"<script\b[^>]*>(.*?)</script>", re.S | re.I)
+_SCRIPT_BODY_RE = re.compile(r"<script\b[^>]*>(.*?)</script\b[^>]*>", re.S | re.I)
 _CSP_HASH_RE = re.compile(r"'sha256-([A-Za-z0-9+/=]+)'")
 
 
