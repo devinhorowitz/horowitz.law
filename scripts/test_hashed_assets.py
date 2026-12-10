@@ -120,10 +120,18 @@ def test_committed_tree():
     leftover = [p for p in pages
                 if any("/%s?v=" % a in open(p, encoding="utf-8").read() for a in check_site.ASSETS)]
     check("no page carries a ?v= reference to a hashed asset", not leftover, leftover[:3])
-    tokened = [os.path.relpath(p, web) for p in pages
-               if "?v=" in open(p, encoding="utf-8").read()
-               and not os.path.relpath(p, web).replace(os.sep, "/").startswith(check_site.FOREIGN_DIRS)]
-    check("no page outside ga-alert-coverage/ carries a ?v= token at all", not tokened, tokened[:3])
+    tok_errors = []
+    check_site.check_query_tokens(tok_errors)
+    check("no page outside ga-alert-coverage/ carries a same-origin ?v= token", not tok_errors, tok_errors[:3])
+    # The rule skips other sites' URLs, whatever wraps them: brackets and HTML entities must not
+    # glue junk onto the URL and make an off-site link read as same-origin.
+    for line in ('<a href="https://www.youtube.com/watch?v=abc">v</a>',
+                 '[https://www.youtube.com/watch?v=abc]',
+                 '&quot;https://www.youtube.com/watch?v=abc&quot;'):
+        m = check_site._QUERY_TOKEN_RE.search(line)
+        h = m and check_site._URL_HOST_RE.match(m.group(1))
+        check("an off-site watch?v= link is seen as off-site: %s" % line,
+              bool(h) and h.group(1).lower() == "www.youtube.com", m and m.group(1))
     check("render and check_site agree on the asset set and hash length",
           set(render._ASSETS) == set(check_site.ASSETS) and render.HASH_LEN == check_site.HASH_LEN,
           (render._ASSETS, check_site.ASSETS))

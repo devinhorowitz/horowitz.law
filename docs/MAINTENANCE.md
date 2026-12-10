@@ -221,7 +221,10 @@ Every other image (the icons, the favicons, `og-card.jpg`, and the portrait sour
 URLs) gets Pages' default revalidating cache, so a replaced file reaches visitors on the next
 deploy. The 30-day `/*.webp`, `/*.jpg` and `/*.png` rules were removed: besides keeping a replaced
 image stale, `/*.webp` also matched the `/a/` copies and doubled their `Cache-Control`. Do not
-reinstate an extension rule; `check_site` fails on any rule that overlaps `/a/*`.
+reinstate an extension rule. A `Cache-Control` rule for `.webp` or `.avif` doubles the header on the
+`/a/` copies, and `check_site` fails on it. One for `.png` or `.jpg` passes the check, because no
+`/a/` copy has those extensions, but it still keeps a replaced image stale at the edge for its whole
+`max-age`.
 
 **No `?v=` anywhere.** A `?v=` query on a same-origin URL is never the fix: Pages ignores it, so it
 versions nothing. `check_site` fails on one in any page under `public/` (bar `/ga-alert-coverage/`,

@@ -345,7 +345,9 @@ def check_assets(errors, fix=False):
 # A ?v= query (item 2a): group 1 is the URL it is attached to, group 2 the token. The URL is the run
 # of characters before it that cannot end a URL in HTML, CSS or a srcset (whitespace, quotes,
 # angle brackets, parentheses, "=" and ","), so an attribute name or a CSS url( is never swallowed.
-_QUERY_TOKEN_RE = re.compile(r"""([^\s"'<>()=,]*)\?v=([^\s"'<>()&,]*)""")
+# Square brackets and the "&" and ";" of an HTML entity also stop it, so "[https://...]" or
+# "&quot;https://..." still yields the bare URL and an off-site host is recognized as off-site.
+_QUERY_TOKEN_RE = re.compile(r"""([^\s"'<>()=,\[\]&;]*)\?v=([^\s"'<>()&,]*)""")
 # The host of an absolute or protocol-relative URL.
 _URL_HOST_RE = re.compile(r"(?i)(?:[a-z][a-z0-9+.-]*:)?//([^/?#]*)")
 
