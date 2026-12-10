@@ -238,9 +238,10 @@ def check_assets(errors, fix=False):
             os.remove(path)
             print("removed stale %s/%s" % (ASSET_DIR, fn))
         else:
-            errors.append("%s/%s is not the current copy of any asset in check_site.ASSETS (a "
-                          "stale copy, or a new asset this check does not list yet; run "
-                          "scripts/check_site.py --fix)" % (ASSET_DIR, fn))
+            errors.append("%s/%s is not the current copy of any asset in check_site.ASSETS. If it "
+                          "is a stale copy, run scripts/check_site.py --fix to delete it. If it is "
+                          "a new asset render.py picked up, add it to check_site.ASSETS first: "
+                          "--fix would delete the copy the pages now load" % (ASSET_DIR, fn))
 
     # 3. Every href/src reference, on every page under public/, names the current copy.
     refs = {a: _ref_re(a) for a in want}

@@ -150,9 +150,10 @@ and consumes; they are never committed.
   Variables, documented in PIPELINE.md, not in the code.
 - **Edit the stylesheet or a script** (`base.css`, `app.js`, `opinions.js`, `subscribe.js`).
   Edit the source at `public/<name>`, then run `python3.13 scripts/check_site.py --fix` (or
-  `python3.13 scripts/render.py`) and upload the source together with the new `a/` copy, the
-  removed old copy, and every page it restamped. Or upload the source alone and let
-  render-sync open the PR. Never rename or edit a file in `a/` by hand.
+  `python3.13 scripts/render.py`), then commit the source, the new `a/` copy, every page it
+  restamped, and the deletion of the old `a/` copy together. A web-UI upload cannot delete a
+  file, and `check_site` fails while the old copy remains, so from the web UI upload the source
+  alone and let render-sync open the PR instead. Never rename or edit a file in `a/` by hand.
 - **Change the service worker.** Edit `public/service-worker.js`, bump its `CACHE` constant
   if the strategy changed, run `python3.13 scripts/check_site.py --fix` (it copies the file
   over `sw.js`), and upload both.
