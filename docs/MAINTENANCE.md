@@ -428,7 +428,10 @@ It is never a repo Variable: the value that runs is the value in review.
   service worker through `horowitz-sw` (it returns `/service-worker.js` and throws on anything
   else; `check_site` pins that exact string). A plain
   string is refused, and the feature silently fails. If you ever add a `trusted-types` allow-list
-  to the CSP, list every policy the scripts create; `check_site` fails until you do.
+  to the CSP, list every policy the scripts create; `check_site` fails until you do. Never create
+  a policy named `default`: browsers apply it to every sink on the page, so a pass-through one
+  switches the protection off. Build markup with DOM calls instead, as
+  `/ga-alert-coverage/coverage.js` does; `check_site` rejects any `default` policy.
 - Cloudflare: Rocket Loader and Email Address Obfuscation must stay off. Both rewrite the
   HTML and inject scripts that break the hash-based Content Security Policy. The apex and
   `www` records stay proxied for certificate issuance, and the CAA record must include

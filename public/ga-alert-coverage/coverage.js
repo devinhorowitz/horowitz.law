@@ -1,4 +1,3 @@
-if(window.trustedTypes&&trustedTypes.createPolicy){try{trustedTypes.createPolicy('default',{createHTML:s=>s})}catch(err){}}
 {
 const CL={Bibb:'Superior only',Chatham:'State, Superior, Magistrate',Clayton:'State, Superior, Magistrate',Cobb:'Superior only, not State Court',DeKalb:'State, Superior, Magistrate',Fulton:'State and Magistrate. Superior down since November 16, 2026',Gwinnett:'State, Superior, Magistrate',Lowndes:'State, Superior, Magistrate',Richmond:'State, Superior',Rockdale:'State, Superior, Magistrate',Spalding:'State, Superior, Magistrate'};
 const RS={Bibb:['i','Superior'],Bryan:['i','State, Superior'],Camden:['i','Superior; State coming soon'],Chatham:['i','State, Superior'],Cherokee:['i','State, Superior, Magistrate'],Coweta:['i','Superior; State e-filings only'],DeKalb:['i','State, Superior'],Elbert:['i','State, Superior'],Forsyth:['i','State, Superior'],Fulton:['i','State, Superior, Magistrate'],Glynn:['i','State, Superior'],Gwinnett:['i','State, Superior'],Long:['i','State, Superior'],Lowndes:['i','State, Superior'],Oconee:['i','Superior'],Rockdale:['i','State, Superior'],Screven:['i','State, Superior'],Spalding:['i','State, Superior'],Washington:['i','State, Superior'],Clayton:['e','State, Superior, Magistrate'],Decatur:['e','State, Superior'],Douglas:['e','State, Superior'],Floyd:['e','Superior'],Pickens:['e','Superior'],Pierce:['e','Magistrate'],Effingham:['p','State, Superior'],Evans:['p','State, Superior'],Henry:['p','Superior'],Jenkins:['p','State, Superior'],Liberty:['p','State, Superior'],McIntosh:['p','State, Superior'],Thomas:['p','State, Superior']};
@@ -166,12 +165,17 @@ Terrell|M129 413l16 0 1-6 11 12 5 1 4 5 0 5-3 0-1 12 0 10-17 0-11 0 1-7-3-11-4-2
 Oglethorpe|M274 160l4-8-3-5 1-7 5 0 10-7 9 5 7-4 4 4 9 4 9 2-1 2-9 4-6 9-2 1-5 9 4 6-5 5-5-2-8 2-18-9-3-6 3-5z
 Wilcox|M237 399l1-12 19 0 2-2 6 2 3 2 4 3-1 4 5 13 4 2 2 5 3 6-3 1-30-1-15 0 0-23z
 Treutlen|M343 336l18 3 12 6-3 12-27 5 0 2-7-2-4-2 6-12 2-5 4-1-1-6z`.trim().split('\n').map(l=>{const i=l.indexOf('|');return{n:l.slice(0,i),d:l.slice(i+1)}}).sort((a,b)=>a.n.localeCompare(b.n));
+// DOM is built node by node (text via append, never an HTML string), so the site CSP's
+// require-trusted-types-for 'script' needs no policy here. Never add a 'default' one.
+const SVG='http://www.w3.org/2000/svg';
+const mk=(ns,t,a,...k)=>{const e=ns?document.createElementNS(ns,t):document.createElement(t);for(const[x,v]of Object.entries(a||{}))x==='style'?Object.assign(e.style,v):e.setAttribute(x,v);e.append(...k);return e};
+const h=(t,a,...k)=>mk(null,t,a,...k);
 const svg=document.getElementById('map');
-svg.innerHTML=GA.map(c=>`<path d="${c.d}" data-n="${c.n}" style="fill:var(${CATS.find(x=>x.k===cat(c.n)).v})"><title>${c.n}</title></path>`).join('');
+svg.replaceChildren(...GA.map(c=>mk(SVG,'path',{d:c.d,'data-n':c.n,style:{fill:`var(${CATS.find(x=>x.k===cat(c.n)).v})`}},mk(SVG,'title',0,c.n))));
 const counts={};GA.forEach(c=>{const k=cat(c.n);counts[k]=(counts[k]||0)+1});
-document.getElementById('legend').innerHTML=CATS.map(x=>`<div class="lg"><span class="sw" style="background:var(${x.v})"></span><span>${x.t}</span><span class="ct">${counts[x.k]||0}</span><span class="bar"><i style="width:${(100*(counts[x.k]||0)/GA.length).toFixed(1)}%;background:var(${x.v})"></i></span></div>`).join('');
+document.getElementById('legend').replaceChildren(...CATS.map(x=>h('div',{class:'lg'},h('span',{class:'sw',style:{background:`var(${x.v})`}}),h('span',0,x.t),h('span',{class:'ct'},String(counts[x.k]||0)),h('span',{class:'bar'},h('i',{style:{width:`${(100*(counts[x.k]||0)/GA.length).toFixed(1)}%`,background:`var(${x.v})`}})))));
 const pick=document.getElementById('pick');
-pick.innerHTML=GA.map(c=>`<option value="${c.n}">${c.n}</option>`).join('');
+pick.replaceChildren(...GA.map(c=>h('option',{value:c.n},c.n)));
 const detail=document.getElementById('detail');
 const rsText=n=>RS[n]?({i:'Integrated',e:'E-filings only',p:'Integration in progress'}[RS[n][0]]+': '+RS[n][1]):'Not listed';
 const trText=n=>TD.has(n)?'Tort dockets and documents indexed':TNONE.has(n)?'No tort dockets listed':'Tort dockets listed, speed untested';
@@ -179,12 +183,12 @@ function show(n){
  svg.querySelectorAll('path.sel').forEach(p=>p.classList.remove('sel'));
  const p=svg.querySelector(`path[data-n="${n}"]`);if(p){p.classList.add('sel');svg.appendChild(p)}
  const c=CATS.find(x=>x.k===cat(n));
- detail.innerHTML=`<h3>${n} County</h3><dl><dt>Alert tool</dt><dd>${c.t}</dd><dt>CourtLink</dt><dd>${CL[n]||'Not covered'}</dd><dt>re:SearchGA</dt><dd>${rsText(n)}</dd><dt>Trellis</dt><dd>${trText(n)}</dd><dt>PeachCourt</dt><dd>${PCNO.has(n)?'Not on PeachCourt':'Lookup only, no alerts'}</dd></dl>`;
+ detail.replaceChildren(h('h3',0,n+' County'),h('dl',0,...[['Alert tool',c.t],['CourtLink',CL[n]||'Not covered'],['re:SearchGA',rsText(n)],['Trellis',trText(n)],['PeachCourt',PCNO.has(n)?'Not on PeachCourt':'Lookup only, no alerts']].flatMap(([t,d])=>[h('dt',0,t),h('dd',0,d)])));
  if(pick.value!==n)pick.value=n;
 }
 const pcText=n=>PCNO.has(n)?'Not on PeachCourt':'Lookup only, no alerts';
 const cbody=document.getElementById('cbody');
-cbody.innerHTML=GA.map(({n})=>{const c=CATS.find(x=>x.k===cat(n));const cells=[n,c.t,CL[n]||'Not covered',rsText(n),trText(n),pcText(n)];return `<tr data-n="${n}" data-s="${cells.join(' ').toLowerCase()}"><td data-l="County">${n}</td><td data-l="Alert tool"><span class="sw" style="background:var(${c.v})"></span>${c.t}</td><td data-l="CourtLink">${cells[2]}</td><td data-l="re:SearchGA">${cells[3]}</td><td data-l="Trellis">${cells[4]}</td><td data-l="PeachCourt">${cells[5]}</td></tr>`}).join('');
+cbody.replaceChildren(...GA.map(({n})=>{const c=CATS.find(x=>x.k===cat(n));const cells=[n,c.t,CL[n]||'Not covered',rsText(n),trText(n),pcText(n)];return h('tr',{'data-n':n,'data-s':cells.join(' ').toLowerCase()},h('td',{'data-l':'County'},n),h('td',{'data-l':'Alert tool'},h('span',{class:'sw',style:{background:`var(${c.v})`}}),c.t),...['CourtLink','re:SearchGA','Trellis','PeachCourt'].map((l,i)=>h('td',{'data-l':l},cells[i+2])))}));
 const q=document.getElementById('q'),qn=document.getElementById('qn');
 const filt=()=>{const v=q.value.trim().toLowerCase();let k=0;cbody.querySelectorAll('tr').forEach(r=>{const on=!v||r.dataset.s.includes(v);r.hidden=!on;if(on)k++});qn.textContent=v?`${k} of ${GA.length} counties match`:`${GA.length} counties`};
 q.addEventListener('input',filt);filt();
