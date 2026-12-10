@@ -34,6 +34,25 @@ def atomic_write_text(path, text, encoding="utf-8"):
         raise
 
 
+def atomic_write_bytes(path, data):
+    """Write bytes to path atomically, verbatim (no newline or encoding translation), so a copy
+    written with it is byte-identical to its source."""
+    directory = os.path.dirname(os.path.abspath(path)) or "."
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".tmp-", suffix=".swp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def atomic_write_json(path, obj, ensure_ascii=False, indent=2):
     """Serialize obj to JSON and write it atomically.
 

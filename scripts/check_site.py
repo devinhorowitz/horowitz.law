@@ -3,7 +3,7 @@
 every push and locally any time:
 
   python scripts/check_site.py          # verify; exit nonzero on any failure
-  python scripts/check_site.py --fix    # restamp the ?v= asset tokens, then verify
+  python scripts/check_site.py --fix    # rewrite the hashed asset copies + references, then verify
   python scripts/check_site.py --links  # network: external links on the hand pages (scheduled, not per-push)
 
 What it guards, and why each exists:
@@ -18,11 +18,21 @@ What it guards, and why each exists:
      If the CSP carries a `trusted-types` allow-list, every policy name the
      site's scripts create must be on it.
 
-  2. ?v= asset tokens. base.css / app.js / opinions.js / subscribe.js are cached
-     immutable for a year; correctness rests on the ?v= token changing whenever
-     the content does. The token IS the content hash (first 10 hex of sha256),
-     so the check is deterministic: an edited asset with a stale token fails CI
-     until `--fix` restamps every reference. No human memory in the loop.
+  2. Hashed asset filenames. base.css / app.js / opinions.js / subscribe.js are
+     edited at public/<name> but served from byte-identical copies at
+     public/a/<stem>.<hash>.<ext> (hash = first 10 hex of sha256 of the source),
+     which _headers caches immutable for a year. Correctness rests on the
+     filename changing whenever the content does, so the check is deterministic:
+     every page under public/ must reference /a/<stem>.<current hash>.<ext>; each
+     copy must exist and equal its source byte for byte; no other file may sit in
+     public/a/ (a stale copy); and no ?v= reference to these assets may remain
+     anywhere (Pages ignores the query string, which is what let a deploy race
+     pin an old file for a year). `--fix` rewrites the copies and the references,
+     as render does. No human memory in the loop.
+
+  2c. _headers: exactly one rule, /a/*, sets an immutable Cache-Control; no two
+     rules that match the same path set the same header (Pages emits both values
+     when rules overlap); and a rule may give the worker URL only a no-cache policy.
 
   3. No stray filenames in scripts/. A hand upload once landed a duplicate with
      a space in its name; py_compile happily compiles such a file, so the smoke
@@ -60,11 +70,16 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(REPO, "public")   # deployed web root; served files live here, scripts/ stays at REPO
 
 PAGES = ["index.html", "resume.html", "colophon.html", "opinions.html",
-         "archive.html", "subscribe.html", "404.html",
+         "archive.html", "subscribe.html", "404.html", "follow.html",
          "changes.html", "stats.html", "digests.html", "legislation.html"]
 ASSETS = ["base.css", "app.js", "opinions.js", "subscribe.js"]
+ASSET_DIR = "a"   # served copies live at public/a/<stem>.<hash>.<ext>
 HEADERS_PATH = os.path.join(WEB, "_headers")
-TOKEN_LEN = 10  # hex chars of sha256 in the ?v= token; plenty against collision here
+HASH_LEN = 10   # hex chars of sha256 in the hashed filename; plenty against collision here
+# The service worker: never hashed (it must keep a stable URL), and a _headers rule may give it
+# only a no-cache policy (item 2c).
+SW = "sw.js"
+IMMUTABLE_CC = "public, max-age=31536000, immutable"
 
 _INLINE_RE = re.compile(r"<script>(.*?)</script>", re.S | re.I)
 # Inline speculation rules. Chrome ignores the 'inline-speculation-rules' keyword once
@@ -80,8 +95,8 @@ _CSP_HASH_RE = re.compile(r"'sha256-([A-Za-z0-9+/=]+)'")
 
 
 def _all_pages():
-    """The hand-maintained pages plus every generated permalink, so the CSP and
-    token guards cover the /o/ pages too."""
+    """The hand-maintained pages plus every generated permalink, so the CSP guard
+    covers the /o/ pages too. (The hashed-asset guard scans every page under public/.)"""
     import glob as _g
     return PAGES + sorted(_g.glob(os.path.join(WEB, "o", "*.html")))
 
@@ -89,9 +104,15 @@ def _read(path):
     return open(os.path.join(WEB, path), encoding="utf-8").read()
 
 
-def asset_token(name):
+def asset_hash(name):
     data = open(os.path.join(WEB, name), "rb").read()
-    return hashlib.sha256(data).hexdigest()[:TOKEN_LEN]
+    return hashlib.sha256(data).hexdigest()[:HASH_LEN]
+
+
+def hashed_name(name, digest=None):
+    """'app.js' -> 'app.<hash>.js', the served filename of an asset under /a/."""
+    stem, ext = os.path.splitext(name)
+    return "%s.%s%s" % (stem, asset_hash(name) if digest is None else digest, ext)
 
 
 def inline_hash(doc):
@@ -136,13 +157,12 @@ def check_csp(errors):
     tt = re.search(r"(?:^|;)\s*trusted-types\s+([^;]*)", csp_line.split(":", 1)[-1])
     if tt:
         allowed = set(tt.group(1).split())
-        import glob as _g
-        for js in sorted(_g.glob(os.path.join(WEB, "**", "*.js"), recursive=True)):
-            for name in _TT_POLICY_RE.findall(open(js, encoding="utf-8").read()):
+        for js in _web_files((".js",)):        # sources only; the a/ copies are identical
+            for name in _TT_POLICY_RE.findall(_read(js)):
                 if name not in allowed and "*" not in allowed:
                     errors.append("%s creates Trusted Types policy %r, which the _headers CSP "
                                   "trusted-types allow-list omits; createPolicy would throw"
-                                  % (os.path.relpath(js, WEB), name))
+                                  % (js, name))
     stale = declared - {actual} - spec
     if stale:
         errors.append("_headers CSP carries stale script hash(es) no page uses: %s. "
@@ -150,30 +170,195 @@ def check_csp(errors):
                       "inline scripts." % ", ".join("sha256-" + s for s in sorted(stale)))
 
 
-def check_tokens(errors, fix=False):
-    expected = {a: asset_token(a) for a in ASSETS}
-    ref_re = {a: re.compile(r'((?:href|src)="/%s)(\?v=([^"]*))?(")' % re.escape(a))
-              for a in ASSETS}
-    for p in _all_pages():
+def _web_files(exts=None):
+    """Every file under public/ (ending in one of `exts`, if given), relative to it with forward
+    slashes, sorted. Skips public/a/: the copies mirror the sources, which are scanned instead."""
+    out = []
+    skip = os.path.join(WEB, ASSET_DIR)
+    for root, dirs, files in os.walk(WEB):
+        dirs[:] = [d for d in dirs if os.path.join(root, d) != skip]
+        out += [os.path.relpath(os.path.join(root, f), WEB).replace(os.sep, "/")
+                for f in files if exts is None or f.endswith(exts)]
+    return sorted(out)
+
+
+def _ref_re(name):
+    """An href/src reference to asset `name` in any form: bare (/app.js), ?v=-tokened
+    (/app.js?v=...), or hashed under /a/ with any hash (/a/app.<hex>.js). Group 2 is the hash of
+    the hashed form; group 3 the ?v= suffix of the tokened form."""
+    stem, ext = os.path.splitext(name)
+    return re.compile(r'((?:href|src)=")/(?:a/%s\.([0-9a-f]+)%s|%s(\?v=[^"]*)?)(")'
+                      % (re.escape(stem), re.escape(ext), re.escape(name)))
+
+
+def check_assets(errors, fix=False):
+    """The hashed-copy invariants (item 2 above). With fix: write missing or differing copies,
+    delete stale ones, and rewrite every page reference to the current hashed filename. A ?v=
+    reference outside an href/src attribute cannot be rewritten mechanically; it is only reported."""
+    adir = os.path.join(WEB, ASSET_DIR)
+    want = {}                                    # asset -> (hashed filename, source bytes)
+    for a in ASSETS:
+        src = os.path.join(WEB, a)
+        if not os.path.isfile(src):
+            errors.append("%s: missing, but check_site.ASSETS lists it" % a)
+            continue
+        data = open(src, "rb").read()
+        want[a] = (hashed_name(a, hashlib.sha256(data).hexdigest()[:HASH_LEN]), data)
+
+    # 1. Each copy exists and is byte-identical to its source.
+    for a, (fn, data) in sorted(want.items()):
+        path = os.path.join(adir, fn)
+        cur = open(path, "rb").read() if os.path.isfile(path) else None
+        if cur == data:
+            continue
+        if fix:
+            os.makedirs(adir, exist_ok=True)
+            safeio.atomic_write_bytes(path, data)
+            print("wrote %s/%s from %s" % (ASSET_DIR, fn, a))
+        elif cur is None:
+            errors.append("%s/%s is missing: it is the served copy of %s "
+                          "(run scripts/check_site.py --fix)" % (ASSET_DIR, fn, a))
+        else:
+            errors.append("%s/%s differs from its source %s; the copy must be byte-identical "
+                          "(run scripts/check_site.py --fix)" % (ASSET_DIR, fn, a))
+
+    # 2. Nothing else in a/: a stale copy is dead weight served forever under a name no page uses.
+    keep = {fn for fn, _ in want.values()}
+    for fn in (sorted(os.listdir(adir)) if os.path.isdir(adir) else []):
+        if fn in keep:
+            continue
+        path = os.path.join(adir, fn)
+        if fix and os.path.isfile(path):
+            os.remove(path)
+            print("removed stale %s/%s" % (ASSET_DIR, fn))
+        else:
+            errors.append("%s/%s is not the current copy of any asset in check_site.ASSETS (a "
+                          "stale copy, or a new asset this check does not list yet; run "
+                          "scripts/check_site.py --fix)" % (ASSET_DIR, fn))
+
+    # 3. Every href/src reference, on every page under public/, names the current copy.
+    refs = {a: _ref_re(a) for a in want}
+    for p in _web_files((".html",)):
         doc = _read(p)
         new = doc
-        for a in ASSETS:
-            for m in ref_re[a].finditer(doc):
-                tok = m.group(3)
-                if tok == expected[a]:
+        for a, (fn, _data) in sorted(want.items()):
+            url = "/%s/%s" % (ASSET_DIR, fn)
+            if fix:
+                new = refs[a].sub(lambda m, u=url: m.group(1) + u + m.group(4), new)
+                continue
+            for m in refs[a].finditer(doc):
+                found = m.group(0)[len(m.group(1)):-1]
+                if found == url:
                     continue
-                if fix:
-                    new = ref_re[a].sub(
-                        lambda mm, _a=a: mm.group(1) + "?v=" + expected[_a] + mm.group(4), new)
-                elif tok is None:
-                    errors.append("%s: /%s is referenced without a ?v= token "
-                                  "(run scripts/check_site.py --fix)" % (p, a))
+                if m.group(3):
+                    errors.append("%s: %s is a ?v= reference; it must be the hashed copy %s "
+                                  "(run scripts/check_site.py --fix)" % (p, found, url))
+                elif m.group(2) is None:
+                    errors.append("%s: %s is referenced directly; it must be the hashed copy %s "
+                                  "(run scripts/check_site.py --fix)" % (p, found, url))
                 else:
-                    errors.append("%s: /%s?v=%s is stale; the file's content hash is %s "
-                                  "(run scripts/check_site.py --fix)" % (p, a, tok, expected[a]))
+                    errors.append("%s: %s is stale; the source's content hash makes it %s "
+                                  "(run scripts/check_site.py --fix)" % (p, found, url))
         if fix and new != doc:
             safeio.atomic_write_text(os.path.join(WEB, p), new)
-            print("stamped current asset tokens into %s" % p)
+            print("stamped current hashed asset URLs into %s" % p)
+
+    # 4. No ?v= reference to these assets anywhere else (a script, a manifest, a feed, a page
+    #    outside an href/src attribute). Pages ignores the query string, which is exactly how a
+    #    deploy race pinned an old file for a year. href/src hits were reported precisely above.
+    leftover = re.compile(r"/(?:%s)\?v=" % "|".join(re.escape(a) for a in ASSETS))
+    for p in _web_files((".html", ".js", ".css", ".json", ".webmanifest", ".xml", ".txt")):
+        for n, ln in enumerate(_read(p).splitlines(), 1):
+            if not leftover.search(ln):
+                continue
+            for r in refs.values():
+                ln = r.sub("", ln)
+            if leftover.search(ln):
+                errors.append("%s:%d: a ?v= reference to a hashed asset remains; reference "
+                              "/%s/<stem>.<hash>.<ext> instead" % (p, n, ASSET_DIR))
+
+
+# ---- _headers rule set (item 2c) -------------------------------------------------------------
+def parse_headers(text):
+    """[(pattern, [(header_name_lowercased, value), ...]), ...] from a Pages _headers file. A rule
+    is an unindented URL pattern; its headers are the indented `Name: value` lines under it.
+    Comments, blank lines and `! Name` detach lines set no value and are skipped."""
+    rules = []
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s or s.startswith("#"):
+            continue
+        if not ln[0].isspace():
+            rules.append((s, []))
+        elif rules and ":" in s and not s.startswith("!"):
+            name, value = s.split(":", 1)
+            rules[-1][1].append((name.strip().lower(), value.strip()))
+    return rules
+
+
+def _pattern_re(pattern):
+    """Pages path matching: `*` is a splat over any characters, slashes included; `:name` is one
+    path segment; everything else is literal."""
+    out, i = "", 0
+    for m in re.finditer(r"\*|:[A-Za-z]\w*", pattern):
+        out += re.escape(pattern[i:m.start()]) + (".*" if m.group(0) == "*" else "[^/]+")
+        i = m.end()
+    return re.compile(out + re.escape(pattern[i:]) + r"\Z")
+
+
+def headers_problems(text, paths):
+    """Item 2c for _headers `text`, evaluated against the URL `paths`. Returns problem strings."""
+    a_pat = "/%s/*" % ASSET_DIR
+    rules = [(pat, _pattern_re(pat), hdrs) for pat, hdrs in parse_headers(text)]
+    problems = []
+    a_rules = [hdrs for pat, _rx, hdrs in rules if pat == a_pat]
+    if len(a_rules) != 1:
+        problems.append("expected exactly one %s rule, found %d" % (a_pat, len(a_rules)))
+    else:
+        cc = [v for n, v in a_rules[0] if n == "cache-control"]
+        if cc != [IMMUTABLE_CC]:
+            problems.append("%s must set exactly `Cache-Control: %s` (it sets %r)"
+                            % (a_pat, IMMUTABLE_CC, cc))
+    for pat, _rx, hdrs in rules:
+        if pat != a_pat and any(n == "cache-control" and "immutable" in v.lower() for n, v in hdrs):
+            problems.append("%s sets an immutable Cache-Control; only %s may, because only its "
+                            "filenames change when their content does" % (pat, a_pat))
+    for path in paths:
+        seen = {}
+        for pat, rx, hdrs in rules:
+            if rx.match(path):
+                for n, v in hdrs:
+                    seen.setdefault(n, []).append((pat, v))
+        for n, hits in sorted(seen.items()):
+            if len(hits) > 1:
+                problems.append("%s matches %d rules (%s) that each set %s; overlapping rules "
+                                "duplicate the header" % (path, len(hits),
+                                                          ", ".join(h[0] for h in hits), n))
+        if path == "/" + SW:
+            for pat, v in seen.get("cache-control", []):
+                if "no-cache" not in v.lower():
+                    problems.append("%s is the service worker, so a rule may give it only a "
+                                    "no-cache Cache-Control, but %s sets %r" % (path, pat, v))
+    return problems
+
+
+def _served_paths():
+    """URL paths to evaluate the _headers rules against: every file under public/ (bar the Pages
+    config files), the worker URL, and a synthetic hashed name per asset so the /a/ rule is
+    exercised even where no copy exists yet."""
+    paths = {"/" + SW}
+    paths.update("/" + p for p in _web_files() if p not in ("_headers", "_redirects"))
+    adir = os.path.join(WEB, ASSET_DIR)
+    if os.path.isdir(adir):
+        paths.update("/%s/%s" % (ASSET_DIR, f) for f in os.listdir(adir))
+    for a in ASSETS:
+        paths.add("/%s/%s" % (ASSET_DIR, hashed_name(a, "0" * HASH_LEN)))
+    return sorted(paths)
+
+
+def check_headers(errors):
+    for prob in headers_problems(_read("_headers"), _served_paths()):
+        errors.append("_headers: " + prob)
 
 
 def check_scripts_dir(errors):
@@ -456,11 +641,12 @@ def main(argv):
     fix = "--fix" in argv
     errors = []
     if fix:
-        check_tokens(errors, fix=True)
-        errors = []  # fix pass rewrote tokens; verify everything fresh below
+        check_assets(errors, fix=True)
+        errors = []  # the fix pass rewrote copies and references; verify everything fresh below
     check_scripts_dir(errors)
     check_csp(errors)
-    check_tokens(errors, fix=False)
+    check_assets(errors, fix=False)
+    check_headers(errors)
     check_xml(errors)
     check_manifests(errors)
     check_render_outputs(errors)
@@ -471,8 +657,8 @@ def main(argv):
         for e in errors:
             print("  ! " + e)
         return 1
-    print("check_site: CSP hash, asset tokens, scripts/ names, XML, manifests, and render-output "
-          "lists all check out")
+    print("check_site: CSP hash, hashed assets, _headers, scripts/ names, XML, "
+          "manifests, and render-output lists all check out")
     return 0
 
 

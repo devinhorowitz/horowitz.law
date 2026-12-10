@@ -190,6 +190,7 @@ jobs:
             public/.well-known/security.txt
             public/404.html
             public/archive.html
+            public/a
             public/areas
             public/changes.html
             public/changes.xml

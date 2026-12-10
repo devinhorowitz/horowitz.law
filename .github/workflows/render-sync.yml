@@ -118,6 +118,7 @@ jobs:
             public/o
             public/.well-known/security.txt
             public/devin-horowitz.vcf
+            public/a
             public/areas
 
       # One-glance record on the run page: whether the pages had drifted (a PR opened to
