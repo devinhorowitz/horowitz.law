@@ -62,9 +62,10 @@ The bulk of the original Phases 0 through 4, plus everything since:
   refinement for the federal overlay.
 - **The phone app.** Installable PWA: `manifest.webmanifest`, `service-worker.js`, and the app meta on
   every page, with offline reading, network-first pages, and cache-first hashed assets.
-- **Deploy-race-proof asset caching** (December 2026). The stylesheet and scripts are served from
-  content-hashed filenames under `/a/`, the only immutable path, in place of `?v=` query tokens
-  that Pages ignored. The service worker moved to `/service-worker.js`, out from under the
+- **Deploy-race-proof asset caching** (December 2026). The stylesheet, scripts and home-page
+  portraits are served from content-hashed filenames under `/a/`, the only immutable path, in place
+  of `?v=` query tokens that Pages ignored; no `?v=` token remains on any page, and the 30-day image
+  rules are gone. The service worker moved to `/service-worker.js`, out from under the
   edge-cached `/sw.js` (MAINTENANCE.md, "Asset versioning").
 - **Treatment subsystem.** Forward escalation in the funnel plus the reverse sweep (every 6 hours),
   both recording through `treatment_core.py`; the machine only ever raises a card to caution.

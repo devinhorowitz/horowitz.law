@@ -76,7 +76,9 @@ folder drag, so upload `.gitignore`, `.well-known/`, and `.github/` files indivi
 - Config and assets: `_headers`, `_redirects`, `wrangler.toml`, `robots.txt`, both
   manifests, `ruff.toml`, `lighthouserc.json`, `.gitignore`, `.lycheeignore`, the
   workflows, `.github/dependabot.yml`, `.well-known/mta-sts.txt`, `humans.txt`,
-  the fonts, icons, `og-card.jpg`, the portraits, and `contact.vcf`.
+  the fonts, icons, `og-card.jpg`, the portraits, and `contact.vcf`. The home page loads the
+  portraits (`devin-dark` and `devin-light`, `.avif` and `.webp`) from their content-hashed copies
+  under `a/`, like the scripts (see "Asset versioning" below).
   (The QR contact card `devin-horowitz.vcf` is *generated* from `siteconfig.py`, not
   hand-edited — see the generated list below.)
 - Page layout and heads: `index.html`, `404.html`, and `subscribe.html` are hand-edited
@@ -100,9 +102,10 @@ folder drag, so upload `.gitignore`, `.well-known/`, and `.github/` files indivi
 - From `siteconfig.py` `DORMANT` (see "Dormant mode" below): `health.txt`, the `dormant` marker
   regions on `opinions.html`, `legislation.html`, `subscribe.html`, `follow.html` and `index.html`,
   a sentence in `opinions.xml`'s description, and the `dormant` flag in `api/feed.json`.
-- From `base.css`, `app.js`, `opinions.js` and `subscribe.js`: their content-hashed copies
-  `a/<stem>.<hash>.<ext>` (see "Asset versioning" below). render writes the current copies,
-  deletes stale ones, and points every page at the current names.
+- From `base.css`, `app.js`, `opinions.js`, `subscribe.js` and the four portraits
+  (`devin-dark.avif`, `devin-dark.webp`, `devin-light.avif`, `devin-light.webp`): their
+  content-hashed copies `a/<stem>.<hash>.<ext>` (see "Asset versioning" below). render writes the
+  current copies, deletes stale ones, and points every page at the current names.
 - render also stamps the footer year on every page.
 
 ### Auto-written state, never hand-edit (committed on purpose, for transparency)
@@ -148,25 +151,38 @@ and consumes; they are never committed.
   caution note on it first — read that, then merge (or close) by hand.
 - **Tune the pipeline** (model ids, budgets, thresholds). These live in repository
   Variables, documented in PIPELINE.md, not in the code.
-- **Edit the stylesheet or a script** (`base.css`, `app.js`, `opinions.js`, `subscribe.js`).
-  Edit the source at `public/<name>`, then run `python3.13 scripts/check_site.py --fix` (or
-  `python3.13 scripts/render.py`), then commit the source, the new `a/` copy, every page it
-  restamped, and the deletion of the old `a/` copy together. A web-UI upload cannot delete a
-  file, and `check_site` fails while the old copy remains, so from the web UI upload the source
-  alone and let render-sync open the PR instead. Never rename or edit a file in `a/` by hand.
+- **Edit the stylesheet or a script, or replace a portrait** (`base.css`, `app.js`,
+  `opinions.js`, `subscribe.js`, `devin-dark.avif`, `devin-dark.webp`, `devin-light.avif`,
+  `devin-light.webp`). Edit or replace the source at `public/<name>`, keeping its name, then run
+  `python3.13 scripts/check_site.py --fix` (or `python3.13 scripts/render.py`), then commit the
+  source, the new `a/` copy, every page it restamped, and the deletion of the old `a/` copy
+  together. A web-UI upload cannot delete a file, and `check_site` fails while the old copy
+  remains, so from the web UI upload the source alone and let render-sync open the PR instead.
+  Never rename or edit a file in `a/` by hand.
 - **Change the service worker.** Edit `public/service-worker.js`, bump its `CACHE` constant
   if the strategy changed, run `python3.13 scripts/check_site.py --fix` (it copies the file
   over `sw.js`), and upload both.
 
 ## Asset versioning
 
-The stylesheet and the three page scripts are served from content-hashed filenames. Each keeps
-its editable source at `public/<name>` (for example `public/app.js`). A byte-identical copy is
-served from `public/a/<stem>.<hash>.<ext>` (for example `/a/app.d5bc2e1d4f.js`), where `<hash>` is
-the first 10 hex characters of the source's sha256. Every page references the copy and never the
-source. `_headers` makes `/a/*` immutable for a year. It is the only immutable rule, and no other
-rule may match `/a/*`. Everything else, the sources and the service worker included, keeps
-Pages' default revalidating cache.
+The stylesheet, the three page scripts and the home page's four portraits are served from
+content-hashed filenames. Each keeps its editable source at `public/<name>` (for example
+`public/app.js` or `public/devin-dark.webp`). A byte-identical copy is served from
+`public/a/<stem>.<hash>.<ext>` (for example `/a/app.d5bc2e1d4f.js` or
+`/a/devin-dark.713262b3ad.webp`), where `<hash>` is the first 10 hex characters of the source's
+sha256. Every page references the copy and never the source, in an `href`, a `src`, or each
+candidate URL of a `srcset` (its `1x`/`640w` descriptors kept as they are). `_headers` makes
+`/a/*` immutable for a year. It is the only immutable rule, and no other rule may set a header it
+sets on `/a/*`. Everything else, the sources and the service worker included, keeps Pages'
+default revalidating cache.
+
+render hashes every `.css`, `.js`, `.avif` and `.webp` file at the top of `public/` except the
+service worker, so a new stylesheet, script or image in those formats is picked up without
+editing render; `check_site.ASSETS` must then list it too, and CI fails until it does. `.png`,
+`.jpg` and `.svg` files are not hashed: the icons, the favicons and `og-card.jpg` are named by
+URLs no page stamp reaches (the manifests, `og:image`) or are requested at their bare URLs by
+browsers and crawlers directly (`/favicon.ico`, `/apple-touch-icon.png`), so they keep stable
+bare URLs.
 
 **Why filenames, not `?v=` tokens.** Until December 2026 the pages loaded `/app.js?v=<hash>`, and
 `/*.css` and `/*.js` were immutable. Pages ignores the query string. During a deploy, an edge
@@ -190,23 +206,47 @@ sooner after a Cloudflare cache purge of `/sw.js`. When you delete it, point `ci
 `check_site.py`, `sw.js` from render's `_WORKERS`, and the `sw.js` assertion from
 `scripts/test_service_worker.mjs`.
 
+**The portraits.** Until December 2026 the home page loaded `/devin-dark.webp?v=<hash>` and its
+three siblings (plus `/favicon.svg?v=<date>` and `/favicon-32.png?v=<date>`), and `_headers`
+cached every `.webp`, `.jpg` and `.png` for 30 days. That had the same exposure as the scripts: a
+deploy does not evict an edge entry (an edge kept serving the old `/sw.js` from its immutable
+cache for hours across deploys), and Pages ignores the query string, so a tokened image could stay
+pinned to its old bytes for a month. The portraits are now hashed copies like the
+scripts. The JSON-LD `image` keeps the bare absolute URL `https://horowitz.law/devin-dark.webp`
+on purpose: crawlers need a stable address, and the source file is still served there. The
+favicon tokens are gone, so the home page names its favicons bare like every other page.
+
+**Image caching.** `_headers` has no image rule. The hashed portraits are covered by `/a/*`.
+Every other image (the icons, the favicons, `og-card.jpg`, and the portrait sources at their bare
+URLs) gets Pages' default revalidating cache, so a replaced file reaches visitors on the next
+deploy. The 30-day `/*.webp`, `/*.jpg` and `/*.png` rules were removed: besides keeping a replaced
+image stale, `/*.webp` also matched the `/a/` copies and doubled their `Cache-Control`. Do not
+reinstate an extension rule; `check_site` fails on any rule that overlaps `/a/*`.
+
+**No `?v=` anywhere.** A `?v=` query on a same-origin URL is never the fix: Pages ignores it, so it
+versions nothing. `check_site` fails on one in any page under `public/` (bar `/ga-alert-coverage/`,
+below), whether in an attribute, an inline style, or a script. Another site's URL (a linked
+video's `watch?v=`) is ignored. If a file needs versioning, make it a hashed asset instead.
+
 **What enforces it.** render writes the current copies, prunes `a/` of everything else, and
-rewrites every page reference. A bare `/app.js`, a legacy `/app.js?v=...`, and an older
-`/a/app.<hash>.js` all become the current name. `public/a` is in `render.OUTPUT_PATHS` and
-therefore in every render-committing workflow's add-paths. `check_site.py` fails when:
+rewrites every `href`, `src` and `srcset` reference. A bare `/app.js`, a legacy `/app.js?v=...`,
+and an older `/a/app.<hash>.js` all become the current name. `public/a` is in
+`render.OUTPUT_PATHS` and therefore in every render-committing workflow's add-paths.
+`check_site.py` fails when:
 
 - a reference is stale or missing, or is still a `?v=` reference;
-- a copy is missing or differs from its source;
+- a copy is missing or differs from its source (byte for byte, images included);
 - a stale copy remains in `a/`;
 - a `?v=` reference to these assets remains anywhere under `public/`;
+- a `?v=` query remains on any same-origin URL in a page (outside `/ga-alert-coverage/`);
 - the `_headers` rules overlap or put `immutable` anywhere but `/a/*`;
 - `sw.js` differs from `service-worker.js`.
 
-`--fix` repairs everything except the `_headers` rules and a `?v=` reference outside an
-`href`/`src` attribute.
+`--fix` repairs everything except the `_headers` rules, a `?v=` reference to an asset outside an
+`href`, `src` or `srcset` attribute, and a `?v=` query on any other URL; remove those by hand.
 
 `/ga-alert-coverage/` is a separate page with its own `coverage.js?v=...`. It is outside this
-scheme and now gets the default revalidating cache.
+scheme, exempt from the no-`?v=` rule, and gets the default revalidating cache.
 
 ## The workflows
 
