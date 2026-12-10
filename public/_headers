@@ -20,9 +20,9 @@
 # opinions.js and subscribe.js to /a/<stem>.<sha256[:10]>.<ext>, and every page
 # references those names, so a file under /a/ never changes and is immutable for a
 # year. This is the ONLY immutable rule, and no other rule may match /a/* (check_site
-# enforces both). The sources at /app.js etc. and the service worker at /sw.js match
-# no Cache-Control rule, so they keep Pages' default revalidating cache: a deploy
-# reaches them at once.
+# enforces both). The sources at /app.js etc. and the service worker at
+# /service-worker.js (and its legacy copy /sw.js) match no Cache-Control rule, so they
+# keep Pages' default revalidating cache: a deploy reaches them at once.
 # Why not ?v= tokens on /app.js, as before: Pages ignores the query string, so during
 # a deploy an edge still on the old deployment answered /app.js?v=<new> with the OLD
 # file and cached it for a year under the new token. A hashed name the old deployment

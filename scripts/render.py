@@ -137,10 +137,11 @@ _YEAR_RE = re.compile(r'(&copy;|\u00a9)\s*\d{4}')
 # here cannot blind the check there.
 # The set is read from the web root, so a newly added stylesheet or script is hashed without
 # editing this file (check_site's ASSETS must then learn it, or the new copy fails CI as unknown).
-# The service worker (sw.js) is excluded deliberately: it must keep a stable URL, so it is never hashed.
+# The service worker is excluded deliberately: it must keep a stable URL, so it is never hashed
+# (service-worker.js, and sw.js, its byte-identical copy for registrations made before the move).
 # Sorted for a stable order -- stamping is per-asset, so order does not affect output.
 HASH_LEN = 10   # hex chars of sha256 in the hashed filename; plenty against collision here
-_WORKERS = ("sw.js",)
+_WORKERS = ("service-worker.js", "sw.js")
 _ASSETS = tuple(sorted(f for f in os.listdir(WEB)
                        if f.endswith((".css", ".js")) and f not in _WORKERS))
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Hermetic tests for the content-hashed asset filenames and the _headers rule set
-(scripts/check_site.py items 2 and 2c; scripts/render.py "Hashed asset copies"). No network.
+"""Hermetic tests for the content-hashed asset filenames, the service-worker move, and the
+_headers rule set (scripts/check_site.py items 2, 2b and 2c; scripts/render.py "Hashed asset
+copies"). No network.
 
 WHY THIS EXISTS. The stylesheet and scripts used to be served at /app.js?v=<hash>, immutable for a
 year. Cloudflare Pages ignores the query string, so during a deploy an edge still holding the old
@@ -9,11 +10,11 @@ for a year (seen on the Boston edge; PR #380 cut a fresh token to escape it). Th
 pinned /sw.js, so a worker change never reached visitors. Now each asset is served from a
 byte-identical copy at /a/<stem>.<sha256[:10]>.<ext>; a name the old deployment lacks is a 404,
 which Pages serves no-store, so the race costs one uncached miss instead of a year. Only /a/* is
-immutable.
+immutable, and the worker lives at /service-worker.js.
 
 Every guard here fails silently in production if it regresses -- a stale copy is served forever, a
-leftover ?v= reference reopens the race, an overlapping header rule duplicates Cache-Control -- so
-each is pinned.
+leftover ?v= reference reopens the race, an overlapping header rule duplicates Cache-Control, a
+worker URL the policy does not vouch for never registers -- so each is pinned.
 
 Run directly: `python scripts/test_hashed_assets.py`.
 """
@@ -96,8 +97,9 @@ def current(name, web):
 
 
 def test_committed_tree():
-    print("the committed tree satisfies every hashed-asset and _headers rule")
-    errors = run_checks(check_site.check_assets, check_site.check_headers)
+    print("the committed tree satisfies every hashed-asset, worker and _headers rule")
+    errors = run_checks(check_site.check_assets, check_site.check_service_worker,
+                        check_site.check_headers)
     check("no errors on the committed tree", not errors, errors[:3])
     adir = os.path.join(REPO, "public", "a")
     want = sorted(current(a, os.path.join(REPO, "public")) for a in check_site.ASSETS)
@@ -196,6 +198,46 @@ def test_source_edit_round_trip():
         check("no page still points at the old name", not stale, stale[:3])
 
 
+# ---------------------------------------------------------------- check_site: the worker
+
+
+def test_service_worker_rules():
+    print("check_site: the service worker's URL, its legacy copy, and the Trusted Types policy")
+    with TempWeb() as t:
+        t.write("sw.js", t.read("sw.js") + "// drift\n")
+        errors = run_checks(check_site.check_service_worker)
+        check("sw.js drifting from service-worker.js fails", has(errors, "sw.js", "byte-identical"),
+              errors)
+        run_checks(check_site.check_service_worker, fix=True)
+        check("--fix syncs sw.js from service-worker.js",
+              t.read("sw.js", "rb") == t.read("service-worker.js", "rb")
+              and not run_checks(check_site.check_service_worker))
+
+        app = t.read("app.js")
+        t.write("app.js", app.replace('if (url === "/service-worker.js") return url;',
+                                      'if (url === "/service-worker.js" || url === "/sw.js") return url;'))
+        errors = run_checks(check_site.check_service_worker)
+        check("a policy that also allows /sw.js fails", has(errors, "allow exactly"), errors)
+        check("and the stray script URL literal is named", has(errors, "/sw.js", "besides"), errors)
+
+        t.write("app.js", app.replace('createScriptURL("/service-worker.js")', 'createScriptURL("/sw.js")'))
+        errors = run_checks(check_site.check_service_worker)
+        check("registering anything but /service-worker.js fails", has(errors, "must register"), errors)
+
+        t.write("app.js", app.replace('"horowitz-sw"', '"other-policy"'))
+        errors = run_checks(check_site.check_service_worker)
+        check("losing the horowitz-sw policy fails", has(errors, "horowitz-sw"), errors)
+
+        t.write("app.js", app)
+        os.remove(t.path("service-worker.js"))
+        errors = run_checks(check_site.check_service_worker)
+        check("a missing service-worker.js fails", has(errors, "service-worker.js", "missing"), errors)
+
+    sw = open(os.path.join(REPO, "public", "service-worker.js"), encoding="utf-8").read()
+    check("the worker's CACHE was bumped for the new strategy", 'var CACHE = "gaw-v5";' in sw)
+    check("the worker no longer keys cache-first on a ?v= query", 'searchParams.has("v")' not in sw)
+
+
 # ---------------------------------------------------------------- check_site: _headers
 
 
@@ -213,7 +255,7 @@ GOOD = """/*
 /status.json
   Cache-Control: no-cache
 """
-PATHS = ["/", "/opinions", "/app.js", "/base.css", "/sw.js",
+PATHS = ["/", "/opinions", "/app.js", "/base.css", "/service-worker.js", "/sw.js",
          "/a/app.0123456789.js", "/a/base.0123456789.css", "/fonts/x.woff2", "/icon-192.png",
          "/status.json"]
 
@@ -230,7 +272,7 @@ def test_headers_rules():
     check("and as an overlap that duplicates Cache-Control on /a/ scripts",
           has(probs, "/a/app.0123456789.js", "/a/*", "/*.js", "cache-control"), probs)
     check("and as a non-no-cache policy on the service worker",
-          has(probs, "/sw.js", "no-cache"), probs)
+          has(probs, "/service-worker.js", "no-cache") and has(probs, "/sw.js", "no-cache"), probs)
 
     probs = check_site.headers_problems(GOOD + "/*.css\n  Cache-Control: public, max-age=31536000, immutable\n",
                                         PATHS)
@@ -250,12 +292,12 @@ def test_headers_rules():
     probs = check_site.headers_problems(GOOD.replace("max-age=31536000, immutable", "max-age=3600"), PATHS)
     check("/a/* that is not immutable for a year fails", has(probs, "/a/* must set exactly"), probs)
 
-    ok = GOOD + "/sw.js\n  Cache-Control: no-cache\n"
+    ok = GOOD + "/service-worker.js\n  Cache-Control: no-cache\n"
     check("an explicit no-cache rule on the worker is allowed", not check_site.headers_problems(ok, PATHS),
           check_site.headers_problems(ok, PATHS))
-    bad = GOOD + "/sw.js\n  Cache-Control: public, max-age=3600\n"
+    bad = GOOD + "/service-worker.js\n  Cache-Control: public, max-age=3600\n"
     check("any other worker Cache-Control fails",
-          has(check_site.headers_problems(bad, PATHS), "/sw.js", "no-cache"))
+          has(check_site.headers_problems(bad, PATHS), "/service-worker.js", "no-cache"))
 
     rx = check_site._pattern_re
     check("a splat matches across segments", bool(rx("/a/*").match("/a/x/y.js")))
@@ -291,7 +333,7 @@ def test_render_stamp():
           and 'href="/app.json"' in out and 'href="/manifest.json"' in out, out)
     check("stamping is idempotent", render._stamp_assets(out) == out)
     check("the service worker is never hashed",
-          "sw.js" not in render._ASSETS)
+          "service-worker.js" not in render._ASSETS and "sw.js" not in render._ASSETS)
 
 
 def _temp_repo(d):
@@ -365,7 +407,8 @@ def test_render_idempotent_with_copies():
         prev = check_site.WEB
         check_site.WEB = web
         try:
-            errors = run_checks(check_site.check_assets, check_site.check_headers)
+            errors = run_checks(check_site.check_assets, check_site.check_service_worker,
+                                check_site.check_headers)
         finally:
             check_site.WEB = prev
         check("check_site accepts what render wrote", not errors, errors[:3])
@@ -375,6 +418,7 @@ def main():
     test_committed_tree()
     test_copy_rules()
     test_source_edit_round_trip()
+    test_service_worker_rules()
     test_headers_rules()
     test_render_stamp()
     test_render_idempotent_with_copies()

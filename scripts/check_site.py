@@ -3,7 +3,7 @@
 every push and locally any time:
 
   python scripts/check_site.py          # verify; exit nonzero on any failure
-  python scripts/check_site.py --fix    # rewrite the hashed asset copies + references, then verify
+  python scripts/check_site.py --fix    # rewrite hashed asset copies + references, sync sw.js, verify
   python scripts/check_site.py --links  # network: external links on the hand pages (scheduled, not per-push)
 
 What it guards, and why each exists:
@@ -30,9 +30,14 @@ What it guards, and why each exists:
      pin an old file for a year). `--fix` rewrites the copies and the references,
      as render does. No human memory in the loop.
 
+  2b. The service worker lives at /service-worker.js (a URL never cached
+     immutable). app.js registers exactly that string through its `horowitz-sw`
+     Trusted Types policy, which vouches for nothing else, and public/sw.js stays
+     a byte-identical copy for registrations made before the move (`--fix` syncs it).
+
   2c. _headers: exactly one rule, /a/*, sets an immutable Cache-Control; no two
      rules that match the same path set the same header (Pages emits both values
-     when rules overlap); and a rule may give the worker URL only a no-cache policy.
+     when rules overlap); and a rule may give a worker URL only a no-cache policy.
 
   3. No stray filenames in scripts/. A hand upload once landed a duplicate with
      a space in its name; py_compile happily compiles such a file, so the smoke
@@ -76,9 +81,10 @@ ASSETS = ["base.css", "app.js", "opinions.js", "subscribe.js"]
 ASSET_DIR = "a"   # served copies live at public/a/<stem>.<hash>.<ext>
 HEADERS_PATH = os.path.join(WEB, "_headers")
 HASH_LEN = 10   # hex chars of sha256 in the hashed filename; plenty against collision here
-# The service worker: never hashed (it must keep a stable URL), and a _headers rule may give it
-# only a no-cache policy (item 2c).
-SW = "sw.js"
+# The service worker's canonical file, and the legacy copy kept byte-identical so a browser whose
+# registration still points at /sw.js keeps updating to the current worker (docs/MAINTENANCE.md).
+SW = "service-worker.js"
+SW_LEGACY = "sw.js"
 IMMUTABLE_CC = "public, max-age=31536000, immutable"
 
 _INLINE_RE = re.compile(r"<script>(.*?)</script>", re.S | re.I)
@@ -278,6 +284,48 @@ def check_assets(errors, fix=False):
                               "/%s/<stem>.<hash>.<ext> instead" % (p, n, ASSET_DIR))
 
 
+def check_service_worker(errors, fix=False):
+    """Item 2b above. The worker moved from /sw.js to /service-worker.js because the old URL matched
+    the retired /*.js immutable rule, so an edge kept serving visitors the old worker for a year and
+    no deploy could reach it. app.js registers the new URL through the `horowitz-sw` Trusted Types
+    policy (the CSP enforces require-trusted-types-for 'script', and register() is a script-URL
+    sink), and the policy must vouch for exactly that string. sw.js stays byte-identical so a
+    browser whose registration predates the move still updates to the current worker."""
+    def raw(name):
+        path = os.path.join(WEB, name)
+        return open(path, "rb").read() if os.path.isfile(path) else None
+
+    canon = raw(SW)
+    if canon is None:
+        errors.append("%s: missing; it is the service worker app.js registers" % SW)
+        return
+    if raw(SW_LEGACY) != canon:
+        if fix:
+            safeio.atomic_write_bytes(os.path.join(WEB, SW_LEGACY), canon)
+            print("synced %s from %s" % (SW_LEGACY, SW))
+        else:
+            errors.append("%s must be a byte-identical copy of %s (registrations made before the "
+                          "move still update from it); run scripts/check_site.py --fix"
+                          % (SW_LEGACY, SW))
+    app = _read("app.js")
+    want = "/" + SW
+    if "horowitz-sw" not in _TT_POLICY_RE.findall(app):
+        errors.append("app.js creates no `horowitz-sw` Trusted Types policy; under the CSP's "
+                      "require-trusted-types-for 'script' the worker would never register")
+    allowed = re.findall(r"""url\s*===\s*["']([^"']*)["']""", app)
+    if allowed != [want]:
+        errors.append("app.js: the horowitz-sw policy must allow exactly %r and nothing else "
+                      "(its comparisons allow %r)" % (want, allowed))
+    created = re.findall(r"""createScriptURL\(\s*["']([^"']*)["']\s*\)""", app)
+    if created != [want]:
+        errors.append("app.js must register %r through the policy (createScriptURL is called "
+                      "with %r)" % (want, created))
+    stray = sorted(set(re.findall(r"""["'](/[^"'\s]*\.js)["']""", app)) - {want})
+    if stray:
+        errors.append("app.js names script URL(s) %s besides %s; the worker URL is the only one "
+                      "it may name" % (", ".join(stray), want))
+
+
 # ---- _headers rule set (item 2c) -------------------------------------------------------------
 def parse_headers(text):
     """[(pattern, [(header_name_lowercased, value), ...]), ...] from a Pages _headers file. A rule
@@ -334,7 +382,7 @@ def headers_problems(text, paths):
                 problems.append("%s matches %d rules (%s) that each set %s; overlapping rules "
                                 "duplicate the header" % (path, len(hits),
                                                           ", ".join(h[0] for h in hits), n))
-        if path == "/" + SW:
+        if path in ("/" + SW, "/" + SW_LEGACY):
             for pat, v in seen.get("cache-control", []):
                 if "no-cache" not in v.lower():
                     problems.append("%s is the service worker, so a rule may give it only a "
@@ -344,9 +392,9 @@ def headers_problems(text, paths):
 
 def _served_paths():
     """URL paths to evaluate the _headers rules against: every file under public/ (bar the Pages
-    config files), the worker URL, and a synthetic hashed name per asset so the /a/ rule is
+    config files), both worker URLs, and a synthetic hashed name per asset so the /a/ rule is
     exercised even where no copy exists yet."""
-    paths = {"/" + SW}
+    paths = {"/" + SW, "/" + SW_LEGACY}
     paths.update("/" + p for p in _web_files() if p not in ("_headers", "_redirects"))
     adir = os.path.join(WEB, ASSET_DIR)
     if os.path.isdir(adir):
@@ -642,10 +690,12 @@ def main(argv):
     errors = []
     if fix:
         check_assets(errors, fix=True)
+        check_service_worker(errors, fix=True)
         errors = []  # the fix pass rewrote copies and references; verify everything fresh below
     check_scripts_dir(errors)
     check_csp(errors)
     check_assets(errors, fix=False)
+    check_service_worker(errors, fix=False)
     check_headers(errors)
     check_xml(errors)
     check_manifests(errors)
@@ -657,7 +707,7 @@ def main(argv):
         for e in errors:
             print("  ! " + e)
         return 1
-    print("check_site: CSP hash, hashed assets, _headers, scripts/ names, XML, "
+    print("check_site: CSP hash, hashed assets, service worker, _headers, scripts/ names, XML, "
           "manifests, and render-output lists all check out")
     return 0
 
