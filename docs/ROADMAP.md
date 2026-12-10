@@ -36,7 +36,8 @@ added to `check_site.py`'s `PAGES` list so the guard covers it. Any new generate
 must be deterministic from its source (`opinions.json`, or `siteconfig.PAGES` for the page
 list) so the CI render-idempotency step stays green, and its path must be added to that
 step's diff list and to the render-sync and content-PR
-add-paths so it actually commits. Asset `?v=` tokens self-stamp via `render.py`.
+add-paths so it actually commits. Hashed asset filenames (`/a/<stem>.<hash>.<ext>`) self-stamp via
+`render.py` and `check_site.py --fix`.
 
 -----
 
@@ -59,8 +60,12 @@ The bulk of the original Phases 0 through 4, plus everything since:
 - **Taxonomy and trust.** The tort-reform tag and first-impression badge; the `editor_note`
   human-analysis layer; golden-set hardening, self-nomination, and the `law_applied` Erie
   refinement for the federal overlay.
-- **The phone app.** Installable PWA: `manifest.webmanifest`, `sw.js`, and the app meta on
+- **The phone app.** Installable PWA: `manifest.webmanifest`, `service-worker.js`, and the app meta on
   every page, with offline reading, network-first pages, and cache-first hashed assets.
+- **Deploy-race-proof asset caching** (December 2026). The stylesheet and scripts are served from
+  content-hashed filenames under `/a/`, the only immutable path, in place of `?v=` query tokens
+  that Pages ignored. The service worker moved to `/service-worker.js`, out from under the
+  edge-cached `/sw.js` (MAINTENANCE.md, "Asset versioning").
 - **Treatment subsystem.** Forward escalation in the funnel plus the reverse sweep (every 6 hours),
   both recording through `treatment_core.py`; the machine only ever raises a card to caution.
 - **Florida and Alabama, supplementary.** The registry's second and third jurisdictions ride

@@ -1,0 +1,329 @@
+/* =============================================================
+   horowitz.law — base.css
+   Shared foundation linked by every page: the @font-face
+   declarations (identical everywhere, previously duplicated in
+   four inline <style> blocks), the color-scheme signal so native
+   UI matches the theme, and modern text-wrapping defaults.
+
+   Page-specific :root color tokens stay inline per page, because
+   they intentionally differ (e.g. --fg is slightly dimmer on the
+   colophon and 404 than on the landing and resume).
+   ============================================================= */
+
+/* ---- Self-hosted JetBrains Mono (weights used: 400/500/600/700) ---- */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-400.subset.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-500.subset.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-600.subset.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-700.subset.woff2') format('woff2');
+}
+
+/* ---- color-scheme: make native UI (scrollbars, controls, the
+   find-in-page bar) render in the active theme rather than default
+   light. Keyed to the same selectors the theme system uses. ---- */
+:root {
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+  }
+}
+
+/* ---- Modern text wrapping. Progressive enhancement: ignored by
+   browsers that don't support it, better typography where they do.
+   balance evens out short multi-line headings; pretty prevents
+   single-word orphans in body copy. ---- */
+h1, h2, h3 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+
+/* ---- Toggle / button interaction states.
+   Covers the theme toggle and the resume's print button, which share a
+   visual vocabulary. Hover is scoped to devices that actually hover, so
+   the accent state doesn't "stick" on a touchscreen after a tap. The
+   :active state gives an immediate, visible press indication: iOS Safari
+   shows no feedback on a <button> without one, so a tap previously felt
+   inert even though the page reacted. The press inverts the button and
+   nudges its scale. ---- */
+.theme-toggle,
+.download-btn {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .theme-toggle:hover,
+  .download-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
+.theme-toggle:active,
+.download-btn:active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  transform: scale(0.96);
+}
+
+/* ---- Touch tap-target sizing. On coarse pointers the buttons render
+   ~26px tall — fine for a mouse, but under the 44px Apple HIG / WCAG 2.5.5
+   target for fingers. An invisible pseudo-element widens the *hit area* to
+   44px without enlarging the visible button, so the desktop look is
+   untouched while taps land reliably on mobile. ---- */
+@media (pointer: coarse) {
+  .theme-toggle,
+  .download-btn {
+    position: relative;
+  }
+  .theme-toggle::after,
+  .download-btn::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    height: 44px;
+    min-height: 100%;
+  }
+}
+
+
+/* ---- Page-invariant base layers, consolidated here (were duplicated
+   in every page's inline styles): the box-model reset, the two fixed
+   full-viewport overlays, film grain (::before) and scanlines (::after)
+   driven by per-page opacity tokens, and the footer-link hover. ---- */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: var(--grain-opacity);
+    pointer-events: none;
+    z-index: 1;
+    mix-blend-mode: overlay;
+  }
+body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(255, 158, 94, var(--scanline-opacity)) 0px,
+      rgba(255, 158, 94, var(--scanline-opacity)) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    pointer-events: none;
+    z-index: 2;
+  }
+footer a:hover {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+/* ---- Honor system signals beyond motion. Reduced data and reduced
+   transparency both mean "send/show me less," and a request for more contrast
+   means the low-contrast decorative layers should step aside: in all three
+   cases, drop the film-grain and scanline overlays for a flatter, cleaner,
+   higher-contrast surface. Everyone else keeps the full treatment. ---- */
+@media (prefers-reduced-data: reduce),
+       (prefers-reduced-transparency: reduce),
+       (prefers-contrast: more) {
+  body::before,
+  body::after {
+    display: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------
+   Opinion treatment flags. Set by the daily escalation and the
+   weekend sweep; rendered by card_html wherever a card appears.
+   Caution amber, negative/superseded red; the warning hue is only
+   the left rule, so body text stays legible in both themes.
+   --------------------------------------------------------------- */
+.op-treatment {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+.op-treatment .op-treat-label { font-weight: 600; color: var(--fg); }
+.op-treatment-caution { border-left-color: #d9a23a; }
+.op-treatment-negative,
+.op-treatment-superseded { border-left-color: #e0645f; }
+/* On the light theme the dark-theme amber/red fall below the 3:1 non-text-contrast minimum against
+   #f5ede0, so the meaning carried by the left rule is lost to low vision. Darken both (severity is
+   also in the text label, so this hardens a latent case). Covers the explicit toggle and the
+   first-visit OS-light path, mirroring how the theme vars are set above. */
+[data-theme="light"] .op-treatment-caution { border-left-color: #b5730a; }
+[data-theme="light"] .op-treatment-negative,
+[data-theme="light"] .op-treatment-superseded { border-left-color: #c0392b; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .op-treatment-caution { border-left-color: #b5730a; }
+  :root:not([data-theme="dark"]) .op-treatment-negative,
+  :root:not([data-theme="dark"]) .op-treatment-superseded { border-left-color: #c0392b; }
+}
+.opinion[data-treatment="superseded"] { opacity: 0.72; }
+.opinion[data-treatment="superseded"] .op-name {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* ---- Arrival cue for deep-linked opinion cards. Mirrors the landing
+   page's section:target wash: following /opinions#op-XXXXXXX (or an
+   archive anchor) briefly washes the card so you can see where you
+   landed. Lives here rather than in the page styles so the pipeline-
+   generated opinions/archive pages pick it up without a template
+   change, same as the .op-treatment styles above. Self-cancels under
+   reduced motion. ---- */
+@keyframes opinionArrive {
+  from { background-color: rgba(255, 158, 94, 0.10); }
+  to   { background-color: transparent; }
+}
+.opinion:target {
+  animation: opinionArrive 2.2s ease-out;
+  scroll-margin-top: 24px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .opinion:target { animation: none !important; }
+}
+
+/* ---- Copy-citation button on opinion cards. Server-rendered on every card;
+   revealed only when opinions.js confirms the async Clipboard API exists (it
+   adds .can-copy to <html>), so a no-JS or legacy reader never meets a dead
+   control. The copied text is the Bluebook slip-opinion form; the button's
+   title carries the house rule: confirm on Shepard's before filing. ---- */
+.op-copycite { display: none; }
+html.can-copy .op-copycite {
+  display: inline-block;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+}
+html.can-copy .op-copycite:hover,
+html.can-copy .op-copycite.copied { color: var(--accent); border-color: var(--accent); }
+
+/* ---- Permalink affordance beside the copy button: a plain link, no JS
+   needed, so it is always visible. Each covered decision has a standalone
+   page at /o/<id> with its own OG card and Article JSON-LD. ---- */
+.op-permalink {
+  display: inline-block;
+  border: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  text-decoration: none;
+  transition: border-color 0.2s, color 0.2s;
+}
+.op-permalink:hover { color: var(--accent); border-color: var(--accent); }
+
+/* ---- Feed buttons: one consistent affordance for reaching the RSS feeds from
+   every feed page (opinions, legislation, changes, archive, digests). Shares the
+   bordered-pill vocabulary of .op-permalink / .op-copycite; the small accent dot
+   echoes the RSS mark without an image, so it stays CSP-clean. The row sits right
+   under each page's subtitle so "where's the feed" has the same answer everywhere. */
+.feeds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 34px;
+}
+.feeds-label {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+.feed-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding: 5px 12px;
+  text-decoration: none;
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+.feed-btn::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+.feed-btn:hover,
+.feed-btn:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+@media print { .feeds { display: none !important; } }
+
+/* ---- Print: a filtered view of /opinions or /archive prints as a clean
+   digest. Filter chrome, navigation, and interactive controls drop out;
+   [hidden] cards are already excluded by the browser, so whatever the screen
+   shows is what lands in the binder. The prototype banner and the per-card
+   AI disclaimer are deliberately KEPT: the honesty travels to paper. Palette
+   mirrors the resume's ink-safe print block; !important because the pages'
+   own screen variables load after this sheet. ---- */
+@media print {
+  :root,
+  :root[data-theme="light"],
+  :root[data-theme="dark"] {
+    --bg: #ffffff !important;
+    --fg: #000000 !important;
+    --fg-muted: #444444 !important;
+    --accent: #8a4014 !important;
+    --border: #999999 !important;
+    --grain-opacity: 0 !important;
+    --scanline-opacity: 0 !important;
+  }
+  body::before, body::after { display: none !important; }
+  .topbar, .filters, .year-nav, .empty, footer, .skip-link, .op-copycite, .op-permalink { display: none !important; }
+  .opinion { break-inside: avoid; page-break-inside: avoid; }
+  .op-source a { border-bottom: none; }
+  .op-source a::after { content: " <" attr(href) ">"; font-size: 10px; color: var(--fg-muted); }
+}

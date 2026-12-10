@@ -11,8 +11,9 @@ most recent WINDOW_YEARS years by decision date, recomputed every run, so it
 never grows without bound and nothing drops on a calendar boundary. The full
 record lives in archive.html, grouped by decision year; nothing is removed
 there. Cards are written between the start/end markers in each file; nothing else
-between the markers is touched, though the footer year, asset ?v= tokens, and
-data-cfg identity hooks are re-stamped in place on the shared pages (see below).
+between the markers is touched, though the footer year, the content-hashed asset
+URLs (/a/<stem>.<hash>.<ext>), and data-cfg identity hooks are re-stamped in place
+on the shared pages (see below).
 """
 import os, re, json, hashlib, html, datetime
 from xml.sax.saxutils import escape as xml_escape
@@ -58,6 +59,9 @@ HEALTH_PATH = os.path.join(WEB, "health.txt")
 FOLLOW_PATH = os.path.join(WEB, "follow.html")
 INDEX_PATH  = os.path.join(WEB, "index.html")
 NOTFOUND_PATH = os.path.join(WEB, "404.html")
+# Content-hashed copies of the stylesheet and scripts, served immutable for a year from /a/ (see
+# "Hashed asset copies" below). Fully managed by render, like o/: created, refreshed, and pruned.
+ASSET_DIR = os.path.join(WEB, "a")
 # Legislative Watch (a sibling feed to opinions; see scripts/legislation.py and docs/LEGISLATION.md).
 # legislation.json is pipeline data at the repo root, like opinions.json; the page and feed are
 # generated under WEB and owned by render (in OUTPUT_PATHS below).
@@ -102,44 +106,101 @@ def _rel(p):
 #   * scripts/publish.py stages exactly opinions.json + OUTPUT_PATHS on the funnel's write-to-main.
 #   * render-sync.yml's add-paths must equal OUTPUT_PATHS -- asserted in scripts/check_site.py, so a
 #     new output added here without updating that workflow fails CI instead of stranding a file.
-# o/ and areas/ are whole directories render fully manages (create/update/delete); the STATIC_PAGES
-# are re-stamped in place (footer year, asset tokens); the rest are single generated files.
+# o/, areas/ and a/ are whole directories render fully manages (create/update/delete); the
+# STATIC_PAGES are re-stamped in place (footer year, hashed asset URLs); the rest are single
+# generated files.
 OUTPUT_PATHS = sorted({_rel(p) for p in (
     STATIC_PAGES + [HTML_PATH, ARCHIVE_PATH, XML_PATH, SITEMAP_PATH, CHANGES_PATH, STATS_PATH,
                     CHANGES_XML_PATH, DIGESTS_PATH, SECURITY_TXT_PATH, VCARD_PATH,
                     LEG_HTML_PATH, LEG_XML_PATH, REG_XML_PATH, MCP_FEED_PATH, HEALTH_PATH,
-                    PERMA_DIR, AREAS_DIR])})
+                    PERMA_DIR, AREAS_DIR, ASSET_DIR])})
 
 _YEAR_RE = re.compile(r'(&copy;|\u00a9)\s*\d{4}')
 
-# Asset ?v= tokens are content hashes: the first 10 hex chars of sha256, the
-# same scheme scripts/check_site.py enforces in CI. Restamping on every page
-# write keeps a rendered page from carrying tokens older than the assets it
-# loads -- the shell outside the markers is never otherwise touched, so an
-# asset edit made alongside a hand upload would leave the generated pages a
-# year stale under immutable caching until someone remembered --fix. The two
-# implementations are deliberately independent (this one stamps, check_site
-# verifies), so a bug here cannot blind the check there.
-# The set is read from the repo root, so a newly added stylesheet or script is
-# cache-busted without editing this file; sw.js is excluded deliberately (it is
-# served no-cache and never ?v=-stamped). Sorted for a stable order -- stamping
-# is per-asset, so order does not affect output.
+# Hashed asset copies. Each top-level stylesheet and script (base.css, app.js, opinions.js,
+# subscribe.js) keeps its editable source at public/<name> and is SERVED from a byte-identical copy
+# at public/a/<stem>.<hash>.<ext>, where <hash> is the first 10 hex chars of sha256(source) -- the
+# same scheme scripts/check_site.py enforces in CI. Every page reference is rewritten to that
+# filename (a bare /app.js, a legacy /app.js?v=..., or an older /a/app.<hash>.js all become the
+# current one), and _headers serves /a/* immutable for a year.
+#
+# Why a filename and not the old ?v= query token: Pages ignores the query string, so during a
+# deploy an edge still holding the previous deployment answered /app.js?v=<new> with the OLD file,
+# and the immutable header pinned that wrong pairing for a year (seen on the Boston edge; PR #380
+# had to cut a fresh token to escape it). A hashed filename the old deployment does not have is a
+# 404, and Pages serves a 404 no-store, so the same race now costs one uncached miss, not a year.
+#
+# Restamping on every page write keeps a rendered page from pointing at copies older than the
+# sources -- the shell outside the markers is never otherwise touched, so an asset edit made
+# alongside a hand upload would otherwise leave the generated pages on the old copy. The two
+# implementations are deliberately independent (this one writes, check_site verifies), so a bug
+# here cannot blind the check there.
+# The set is read from the web root, so a newly added stylesheet or script is hashed without
+# editing this file (check_site's ASSETS must then learn it, or the new copy fails CI as unknown).
+# The service worker is excluded deliberately: it must keep a stable URL, so it is never hashed
+# (service-worker.js, and sw.js, its byte-identical copy for registrations made before the move).
+# Sorted for a stable order -- stamping is per-asset, so order does not affect output.
+HASH_LEN = 10   # hex chars of sha256 in the hashed filename; plenty against collision here
+_WORKERS = ("service-worker.js", "sw.js")
 _ASSETS = tuple(sorted(f for f in os.listdir(WEB)
-                       if f.endswith((".css", ".js")) and f != "sw.js"))
+                       if f.endswith((".css", ".js")) and f not in _WORKERS))
 
-def _asset_token(name):
+
+def _asset_hash(name):
     with open(os.path.join(WEB, name), "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()[:10]
+        return hashlib.sha256(f.read()).hexdigest()[:HASH_LEN]
 
-def _stamp_tokens(doc):
+
+def hashed_name(name, digest):
+    """'app.js', 'abc123' -> 'app.abc123.js': the served filename of an asset under /a/."""
+    stem, ext = os.path.splitext(name)
+    return "%s.%s%s" % (stem, digest, ext)
+
+
+def _asset_ref_re(name):
+    """Any page reference to `name` in an href/src attribute: bare (/app.js), legacy-tokened
+    (/app.js?v=...), or hashed under /a/ with any hash (/a/app.<hex>.js)."""
+    stem, ext = os.path.splitext(name)
+    return re.compile(r'((?:href|src)=")/(?:a/%s\.[0-9a-f]+%s|%s(?:\?v=[^"]*)?)(")'
+                      % (re.escape(stem), re.escape(ext), re.escape(name)))
+
+
+def _stamp_assets(doc):
     for a in _ASSETS:
-        path = os.path.join(WEB, a)
-        if not os.path.exists(path):
+        if not os.path.exists(os.path.join(WEB, a)):
             continue        # never let a missing optional asset break a render
-        tok = _asset_token(a)
-        doc = re.sub(r'((?:href|src)="/%s)(\?v=[^"]*)?(")' % re.escape(a),
-                     lambda m, t=tok: m.group(1) + "?v=" + t + m.group(3), doc)
+        url = "/a/" + hashed_name(a, _asset_hash(a))
+        doc = _asset_ref_re(a).sub(lambda m, u=url: m.group(1) + u + m.group(2), doc)
     return doc
+
+
+def _write_asset_copies():
+    """Write public/a/<stem>.<hash>.<ext> for each asset (only when missing or different, so an
+    unchanged render is a no-op) and prune every other file there: a/ is render-owned, and a stale
+    copy left behind would be served forever under a name no page references. Returns the set of
+    filenames kept."""
+    os.makedirs(ASSET_DIR, exist_ok=True)
+    want = set()
+    for a in _ASSETS:
+        src = os.path.join(WEB, a)
+        if not os.path.exists(src):
+            continue
+        with open(src, "rb") as f:
+            data = f.read()
+        fn = hashed_name(a, hashlib.sha256(data).hexdigest()[:HASH_LEN])
+        want.add(fn)
+        path = os.path.join(ASSET_DIR, fn)
+        cur = None
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                cur = f.read()
+        if cur != data:
+            safeio.atomic_write_bytes(path, data)
+    for fn in os.listdir(ASSET_DIR):
+        path = os.path.join(ASSET_DIR, fn)
+        if fn not in want and os.path.isfile(path):
+            os.remove(path)
+    return want
 
 def _asof():
     """The reference 'today' for render's time-dependent output: the WINDOW_YEARS feed cutoff, the
@@ -1032,7 +1093,7 @@ def _write_permalinks(entries):
     for e in entries:
         fn = f'{e["cluster_id"]}.html'
         want.add(fn)
-        doc = _stamp_tokens(_stamp_year(permalink_html(e)))
+        doc = _stamp_assets(_stamp_year(permalink_html(e)))
         path = os.path.join(PERMA_DIR, fn)
         cur = open(path, encoding="utf-8").read() if os.path.exists(path) else None
         if cur != doc:
@@ -1481,7 +1542,7 @@ def _legislation_has_cards():
 
 def render_legislation_page():
     """Render the four sections of the /legislation page (statutes + federal regulations + court
-    rules + Formal Advisory Opinions) and the two feeds, then stamp the page once (tokens + footer year + identity hooks).
+    rules + Formal Advisory Opinions) and the two feeds, then stamp the page once (hashed asset URLs + footer year + identity hooks).
     Deterministic; the CI idempotency gate covers legislation.html, legislation.xml, regulations.xml."""
     render_legislation()
     render_regulations()
@@ -1495,7 +1556,7 @@ def render_legislation_page():
         _inject(LEG_HTML_PATH, "robots", robots)
         _inject(LEG_HTML_PATH, "dormant", dormant_notice("legislation"))
         doc = open(LEG_HTML_PATH, encoding="utf-8").read()
-        stamped = _stamp_tokens(_stamp_year(_stamp_identity(doc)))
+        stamped = _stamp_assets(_stamp_year(_stamp_identity(doc)))
         if stamped != doc:
             safeio.atomic_write_text(LEG_HTML_PATH, stamped)
 
@@ -1534,9 +1595,9 @@ def _inject(path, marker, block):
         # silently writing the page back with stale cards.
         raise RuntimeError("render: %s:start/%s:end marker pair not found in %s" % (marker, marker, path))
     # Keep the footer copyright year current so it does not rot to a stale year,
-    # and the asset ?v= tokens current so a regenerated page never pins visitors
-    # to year-old immutable CSS/JS (see _stamp_tokens above).
-    doc = _stamp_tokens(_stamp_year(doc))
+    # and the hashed asset URLs current so a regenerated page never points at an
+    # older copy than the sources (see "Hashed asset copies" above).
+    doc = _stamp_assets(_stamp_year(doc))
     safeio.atomic_write_text(path, doc)
 
 def _stamp_security_txt(window_days=30, renew_days=365):
@@ -1958,6 +2019,10 @@ def render(entries=None):
 
     entries = _sorted(entries)
 
+    # The content-hashed copies under /a/ first, so every page stamped below points at a file
+    # that exists (see "Hashed asset copies" above).
+    _write_asset_copies()
+
     # Every entry gets a permalink, so a treated_by citer that is itself carded
     # can link to its /o/<id>. Set from the post-filter entry set the permalinks
     # are written from, so a link target always exists.
@@ -2046,7 +2111,7 @@ def render(entries=None):
 
     # The /404 listing's top-level links, from siteconfig.PAGES, so a new page
     # surfaces there without editing 404.html. Before the STATIC_PAGES stamp loop
-    # so the injected links are token- and identity-stamped with the page.
+    # so the injected links are asset- and identity-stamped with the page.
     if os.path.exists(NOTFOUND_PATH):
         _inject(NOTFOUND_PATH, "pages", _nav_block())
 
@@ -2064,7 +2129,7 @@ def render(entries=None):
     for p in STATIC_PAGES:
         if os.path.exists(p):
             doc = open(p, encoding="utf-8").read()
-            stamped = _stamp_tokens(_stamp_year(_stamp_identity(doc)))
+            stamped = _stamp_assets(_stamp_year(_stamp_identity(doc)))
             if stamped != doc:
                 safeio.atomic_write_text(p, stamped)
 

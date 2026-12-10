@@ -354,22 +354,24 @@
 
 // The installable layer: register the service worker that makes the site a
 // home-screen app with offline reading. Registration is the only line the
-// pages need; the strategy lives in /sw.js.
+// pages need; the strategy lives in /service-worker.js. (It moved from /sw.js,
+// which an edge had cached immutable; registering the new URL replaces an older
+// registration of /sw.js at the same scope.)
 // The CSP enforces Trusted Types for scripts (require-trusted-types-for 'script'),
 // and register() is a script-URL sink, so a plain string is refused and the worker
 // never registers. The policy below vouches for exactly one same-origin path, and
 // throws on anything else, so the enforcement keeps its teeth.
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
-    var swUrl = "/sw.js";
+    var swUrl = "/service-worker.js";
     if (window.trustedTypes && window.trustedTypes.createPolicy) {
       try {
         swUrl = window.trustedTypes.createPolicy("horowitz-sw", {
           createScriptURL: function (url) {
-            if (url === "/sw.js") return url;
+            if (url === "/service-worker.js") return url;
             throw new TypeError("horowitz-sw: refusing script URL " + url);
           }
-        }).createScriptURL("/sw.js");
+        }).createScriptURL("/service-worker.js");
       } catch (e) {
         return;  // policy refused (e.g. a future trusted-types allow-list): stay a plain site
       }

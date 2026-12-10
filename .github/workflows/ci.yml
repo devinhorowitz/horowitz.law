@@ -7,7 +7,8 @@ name: CI
 # Catches, as a red check on the commit instead of silently at the next
 # scheduled run: a syntax error or broken import; a mis-uploaded filename
 # (e.g. "cl rate.py" with a space, also caught by check_site); a CSP hash
-# that no longer matches the inline script; a stale ?v= asset token; a
+# that no longer matches the inline script; a stale or missing hashed asset copy under
+# public/a/; a
 # malformed feed or sitemap; and a hand-edited generated page that drifted
 # from what render.py produces.
 on:
@@ -104,7 +105,7 @@ jobs:
         run: |
           node --check public/app.js
           node --check public/opinions.js
-          node --check public/subscribe.js && node --check public/sw.js
+          node --check public/subscribe.js && node --check public/service-worker.js && node --check public/sw.js
           node --check functions/api/subscribe/index.js
           node --check functions/api/subscribe/confirm.js
           node --check functions/_middleware.js
@@ -119,7 +120,7 @@ jobs:
         # rather than waiting for someone to remember a hand-maintained list.
         run: node --test scripts/test_*.mjs
 
-      - name: Site invariants (CSP hash, ?v tokens, scripts/ names, XML)
+      - name: Site invariants (CSP hash, hashed asset copies, scripts/ names, XML)
         run: python scripts/check_site.py
 
       # The committed pages must be exactly what render.py produces from the committed opinions.json;
@@ -156,4 +157,4 @@ jobs:
           # -N (intent-to-add) makes never-committed generated files visible to
           # the diff, so a forgotten o/ upload fails here instead of 404ing live.
           git add -N public/o
-          git diff --exit-code -- public/opinions.html public/archive.html public/opinions.xml public/sitemap.xml public/index.html public/resume.html public/colophon.html public/subscribe.html public/404.html public/changes.html public/stats.html public/digests.html public/changes.xml public/legislation.html public/legislation.xml public/regulations.xml public/follow.html public/health.txt public/o public/areas public/devin-horowitz.vcf
+          git diff --exit-code -- public/opinions.html public/archive.html public/opinions.xml public/sitemap.xml public/index.html public/resume.html public/colophon.html public/subscribe.html public/404.html public/changes.html public/stats.html public/digests.html public/changes.xml public/legislation.html public/legislation.xml public/regulations.xml public/follow.html public/health.txt public/o public/areas public/devin-horowitz.vcf public/a

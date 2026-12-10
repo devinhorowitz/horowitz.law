@@ -42,9 +42,9 @@ law remains human work, done on Shepard's, by hand.
 
 The site is also installable: a web-app manifest and a sixty-line service worker make it a
 home-screen app on a phone — Share, then Add to Home Screen — with offline reading of the
-last-fetched cards. Pages load network-first so signal always means fresh; hash-stamped assets
-cache-first, because the tokens make them immutable; the feeds and the subscribe API are never
-intercepted.
+last-fetched cards. Pages load network-first so signal always means fresh; content-hashed assets
+cache-first, because a changed file gets a new name, so a cached copy is never stale; the feeds
+and the subscribe API are never intercepted.
 
 A golden set of known cases re-runs against the live prompts daily, so a quiet model change
 cannot silently move the editorial line. A rate governor paces every CourtListener call inside the
