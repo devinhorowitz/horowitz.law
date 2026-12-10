@@ -50,7 +50,7 @@ jobs:
       #   pypi.org / files.pythonhosted.org  the pypdf+pyyaml install.
       # No funnel, no gh step. Cache/infra endpoints are auto-allowed.
       - name: Harden the runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -156,4 +156,4 @@ jobs:
           # -N (intent-to-add) makes never-committed generated files visible to
           # the diff, so a forgotten o/ upload fails here instead of 404ing live.
           git add -N public/o
-          git diff --exit-code -- public/opinions.html public/archive.html public/opinions.xml public/sitemap.xml public/index.html public/resume.html public/colophon.html public/subscribe.html public/404.html public/changes.html public/stats.html public/digests.html public/changes.xml public/legislation.html public/legislation.xml public/regulations.xml public/o public/areas public/devin-horowitz.vcf
+          git diff --exit-code -- public/opinions.html public/archive.html public/opinions.xml public/sitemap.xml public/index.html public/resume.html public/colophon.html public/subscribe.html public/404.html public/changes.html public/stats.html public/digests.html public/changes.xml public/legislation.html public/legislation.xml public/regulations.xml public/follow.html public/health.txt public/o public/areas public/devin-horowitz.vcf

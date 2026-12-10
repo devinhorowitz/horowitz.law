@@ -21,6 +21,12 @@ on:
         description: 'Dry run (print drafted cards as JSON; write nothing, open no PR)'
         type: boolean
         default: true
+      run_while_dormant:
+        # scripts/siteconfig.py DORMANT pauses this workflow (dormant-gate.yml). Tick this to run
+        # it anyway for one deliberate, paid dispatch; it sets RUN_WHILE_DORMANT=1 for the job.
+        description: 'Run even though the site is dormant (siteconfig.DORMANT): spends Anthropic credit'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -35,7 +41,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Dormant mode: skip the whole job below while scripts/siteconfig.py DORMANT is set, unless this
+  # dispatch ticked run_while_dormant. See .github/workflows/dormant-gate.yml.
+  gate:
+    uses: ./.github/workflows/dormant-gate.yml
+    with:
+      run_while_dormant: ${{ inputs.run_while_dormant == true }}
+
   legislation:
+    needs: gate
+    if: needs.gate.outputs.active == 'true'
     runs-on: ubuntu-latest
     # The hard backstop. It must cover every watch step's own timeout-minutes, plus the setup steps
     # and the steps that save the run (results, bookkeeping, render, review PR, failure report).
@@ -47,6 +62,7 @@ jobs:
     env:
       # --json previews (a manual dispatch defaults to dry_run); --apply writes cards and state.
       WATCH_MODE: ${{ inputs.dry_run == true && '--json' || '--apply' }}
+      RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
     steps:
       # Supply-chain hardening (block mode). Egress this job needs:
       #   api.legiscan.com          the enacted-bill data (getSessionList / getMasterList / getBill).
@@ -58,7 +74,7 @@ jobs:
       # Cache/infra endpoints are auto-allowed.
       - name: Harden the runner
         id: harden
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -259,7 +275,7 @@ jobs:
       - name: Open review pull request
         id: pr
         if: ${{ !cancelled() && steps.setup.outputs.ok == '1' && steps.run.outputs.changed == '1' && steps.book.outcome == 'success' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           branch: bot/legislation-review
           title: 'Georgia Legislative & Regulatory Watch: new law, rules and opinions for review'
@@ -299,6 +315,7 @@ jobs:
             public/opinions.xml
             public/regulations.xml
             public/api/feed.json
+            public/health.txt
             public/resume.html
             public/sitemap.xml
             public/stats.html

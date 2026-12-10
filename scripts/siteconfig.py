@@ -152,6 +152,49 @@ RESEND_AREA_TOPICS = {}
 # the value lives here and the matching env var is an OVERRIDE for a one-off run, never the
 # place the real value is kept. Secrets are the only exception, and none of these are secret.
 
+# DORMANT MODE: the one switch that pauses every job that spends Anthropic credit.
+#   ""            running: every workflow does its normal work.
+#   "YYYY-MM-DD"  dormant: coverage ends on that date. Every workflow that can call Claude skips its
+#                 work job (.github/workflows/dormant-gate.yml); update.anthropic_json and
+#                 batch.submit refuse with no network call (scripts/dormant.py) as the backstop; and
+#                 the site, /health.txt and the MCP say "paused since <date>" instead of "up to date"
+#                 or "stale". The keepalive, render-sync, CI and the free checks keep running.
+# One value is both the switch and the date the site shows, so the two cannot disagree. A one-off
+# paid run while dormant is a per-dispatch choice (the run_while_dormant input, which sets
+# RUN_WHILE_DORMANT=1 for that job), never a setting kept here or in a repo Variable.
+# How to pause and how to resume, in order: docs/MAINTENANCE.md, "Dormant mode".
+# The Anthropic credit ran out on 2026-10-01; no Claude call has succeeded since.
+DORMANT = "2026-10-01"
+
+
+def check_dormant(value):
+    """DORMANT must be "" or a real calendar date written YYYY-MM-DD. Anything else is a typo that
+    could read as either state, so it fails at import, loudly, in every script that reads this file
+    (and so in CI) rather than quietly meaning "running" or "dormant"."""
+    import datetime
+    import re
+    if value == "":
+        return value
+    if not (isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)):
+        raise ValueError('siteconfig.DORMANT must be "" (running) or an ISO date YYYY-MM-DD '
+                         "(dormant), not %r" % (value,))
+    try:
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        raise ValueError("siteconfig.DORMANT %r is not a real calendar date" % (value,)) from None
+    return value
+
+
+check_dormant(DORMANT)
+
+# How old .github/keepalive.txt may get before heartbeat.yml files a tracking issue, in hours. The
+# keepalive is a daily commit (maintain.yml's ungated keepalive job) that keeps GitHub from disabling
+# every scheduled workflow after 60 days without repository activity. While DORMANT it is the ONLY
+# thing doing that, so its death must be caught long before day 60. 96 = the daily cadence plus three
+# days of margin: GitHub starts scheduled runs late (a 13:37 run has started at 00:16 the next day)
+# and sometimes drops them, and the longest gap between keepalive commits in 2026-10..12 was 48h.
+KEEPALIVE_MAX_AGE_HOURS = 96
+
 # Escalate a flagged published card to the Fable senior reviewer during maintenance
 # re-validation, so the tracking issue carries a verdict, the passage from the opinion, and a
 # drafted correction instead of one line of guard reason. Costs one Fable call per flag; the

@@ -12,7 +12,11 @@ What it guards, and why each exists:
      pre-paint <script>, allow-listed in _headers by its sha256. An edit to the
      script without the matching hash bump silently blocks it in browsers (theme
      flash returns, the .js marker never lands). This check recomputes the hash
-     from each page and requires _headers to carry exactly that hash.
+     from each page and requires _headers to carry exactly that hash, plus the
+     hash of every inline <script type="speculationrules"> block (Chrome ignores
+     'inline-speculation-rules' once script-src lists any hash), and no other.
+     If the CSP carries a `trusted-types` allow-list, every policy name the
+     site's scripts create must be on it.
 
   2. ?v= asset tokens. base.css / app.js / opinions.js / subscribe.js are cached
      immutable for a year; correctness rests on the ?v= token changing whenever
@@ -63,6 +67,15 @@ HEADERS_PATH = os.path.join(WEB, "_headers")
 TOKEN_LEN = 10  # hex chars of sha256 in the ?v= token; plenty against collision here
 
 _INLINE_RE = re.compile(r"<script>(.*?)</script>", re.S | re.I)
+# Inline speculation rules. Chrome ignores the 'inline-speculation-rules' keyword once
+# script-src lists any hash (as it ignores 'unsafe-inline'), so each block needs its own
+# hash in the CSP too -- without it the browser refuses the rules and logs a CSP error.
+_SPEC_RE = re.compile(r"""<script\b[^>]*\btype\s*=\s*["']?speculationrules["']?[^>]*>(.*?)</script>""",
+                      re.S | re.I)
+# Trusted Types policies the site's own scripts create. If the CSP ever gains a `trusted-types`
+# allow-list, every one of them must be on it, or createPolicy throws and (for horowitz-sw) the
+# service worker silently never registers again.
+_TT_POLICY_RE = re.compile(r"""createPolicy\(\s*["']([^"']+)["']""")
 _CSP_HASH_RE = re.compile(r"'sha256-([A-Za-z0-9+/=]+)'")
 
 
@@ -112,11 +125,29 @@ def check_csp(errors):
         errors.append("_headers CSP does not allow-list the pages' inline script. "
                       "Set the script-src hash to 'sha256-%s' in the same commit "
                       "as the script change." % actual)
-    stale = declared - {actual}
+    spec = set()
+    for p in _all_pages():
+        for block in _SPEC_RE.findall(_read(p)):
+            spec.add(base64.b64encode(hashlib.sha256(block.encode("utf-8")).digest()).decode())
+    for h in sorted(spec - declared):
+        errors.append("_headers CSP does not allow-list an inline speculation-rules block. "
+                      "Add 'sha256-%s' to script-src in the same commit as the block change "
+                      "('inline-speculation-rules' alone is ignored once script-src has a hash)." % h)
+    tt = re.search(r"(?:^|;)\s*trusted-types\s+([^;]*)", csp_line.split(":", 1)[-1])
+    if tt:
+        allowed = set(tt.group(1).split())
+        import glob as _g
+        for js in sorted(_g.glob(os.path.join(WEB, "**", "*.js"), recursive=True)):
+            for name in _TT_POLICY_RE.findall(open(js, encoding="utf-8").read()):
+                if name not in allowed and "*" not in allowed:
+                    errors.append("%s creates Trusted Types policy %r, which the _headers CSP "
+                                  "trusted-types allow-list omits; createPolicy would throw"
+                                  % (os.path.relpath(js, WEB), name))
+    stale = declared - {actual} - spec
     if stale:
         errors.append("_headers CSP carries stale script hash(es) no page uses: %s. "
-                      "Remove them so the allow-list stays exactly one script wide."
-                      % ", ".join("sha256-" + s for s in sorted(stale)))
+                      "Remove them so the allow-list stays exactly as wide as the pages' "
+                      "inline scripts." % ", ".join("sha256-" + s for s in sorted(stale)))
 
 
 def check_tokens(errors, fix=False):

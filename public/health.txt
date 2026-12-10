@@ -1,1 +1,1 @@
-ok
+paused since 2026-10-01: an intentional pause, not an outage; decisions after that date are not covered

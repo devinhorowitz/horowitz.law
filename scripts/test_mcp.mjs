@@ -204,6 +204,57 @@ test("an unreadable content feed reports unavailable, not silence", async () => 
   assert.match(r.structuredContent.feed.note, /No conclusion/);
 });
 
+// ------------------------------------------------------------------ dormant (intentional pause)
+// scripts/siteconfig.py DORMANT makes render.py write `dormant: {since}` into /api/feed.json. That
+// is a third silence, distinct from both above: nothing after the date is covered (so not "ok"), and
+// nothing is broken (so not "stale", whose note says the pipeline may have stopped).
+
+const PAUSED_FEED = { ...FEED, dormant: { since: "2026-10-01" } };
+
+test("a dormant feed reports paused, with the date, and silence is NOT trustworthy", async () => {
+  stub({ feed: PAUSED_FEED, status: { scanned_at: "2026-10-01T21:12:15Z", content_updated_at: "2026-09-29T12:00:00Z" } });
+  const r = await call("hlaw_feed_status", {});
+  const f = r.structuredContent.feed;
+  assert.equal(f.health, "paused");
+  assert.equal(f.trust_silence, false);
+  assert.equal(f.paused_since, "2026-10-01");
+  assert.equal(f.covered_through, "2026-10-01");
+  assert.match(f.note, /intentional pause, not a breakage/);
+  assert.match(f.note, /NOT COVERED/);
+  assert.doesNotMatch(f.note, /pipeline stopped/, "a pause must not read as a breakage");
+  assert.equal(f.scanned_at, "2026-10-01T21:12:15Z", "the last real scan is still reported");
+});
+
+test("paused wins even over a fresh scan: a one-off run while dormant is not a resumption", async () => {
+  stub({ feed: PAUSED_FEED, status: { scanned_at: hoursAgo(1), content_updated_at: hoursAgo(1) } });
+  const f = (await call("hlaw_whats_new", { since: "2026-08-29" })).structuredContent.feed;
+  assert.equal(f.health, "paused");
+  assert.equal(f.trust_silence, false);
+});
+
+test("paused answers still carry results, and the canary says monitoring is paused", async () => {
+  stub({ feed: PAUSED_FEED });
+  const news = (await call("hlaw_whats_new", { since: "2026-06-01" })).structuredContent;
+  assert.equal(news.results.items.length, 2, "the content up to the pause is still served");
+  const auth = (await call("hlaw_check_authorities", { cluster_ids: [222] })).structuredContent;
+  assert.equal(auth.feed.health, "paused");
+  assert.match(auth.disclaimer, /monitoring is paused since 2026-10-01/);
+});
+
+test("markdown names the pause and still says NO to trusting silence", async () => {
+  stub({ feed: PAUSED_FEED });
+  const r = await call("hlaw_whats_new", { since: "2026-12-01", response_format: "markdown" });
+  assert.match(r.content[0].text, /^\*\*Feed:\*\* paused since 2026-10-01 \(an intentional pause, not a breakage\)/);
+  assert.match(r.content[0].text, /Trust an empty result: NO/);
+});
+
+test("no dormant flag means no pause: a running feed is judged on its scan as before", async () => {
+  stub({ feed: { ...FEED, dormant: undefined } });
+  const f = (await call("hlaw_feed_status", {})).structuredContent.feed;
+  assert.equal(f.health, "ok");
+  assert.equal(f.paused_since, undefined);
+});
+
 test("the staleness threshold is configurable", async () => {
   stub({ status: { scanned_at: hoursAgo(40), content_updated_at: hoursAgo(40) } });
   const strict = await mcp.onRequestPost({

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Georgia alert coverage</title>
+<meta name="robots" content="noindex, nofollow">
+<style>
+/* VOICE work: a coverage reference for a litigation group, read on a laptop or phone
+   IDEA a pharmacy-label coverage card: plain blocks, one map, every county's answer one tap away
+   PICTURE the 159-county map of Georgia, each county filled by the tool that would watch it
+   COLOUR white ground, ink, CourtLink blue, re:SearchGA emerald, Trellis pinks, black for the one gap
+   TYPE Schibsted Grotesk 800 for headings, Schibsted Grotesk for text
+   LAYOUT title band across the top; map left with legend and county lookup right; stacked on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#111111,#eef3f0);--sub:light-dark(#4a4a4a,#a9b8b0);--rule:light-dark(#e2e2e2,#1f3a2e);--band:light-dark(#ffd6e0,#2a1820);--panel:light-dark(#f6f6f6,#0b2219);--cl:light-dark(#1d3fbf,#7d97ff);--rs:light-dark(#00a86b,#22c98d);--td:light-dark(#d6457a,#f07aa6);--tk:light-dark(#ffc7d6,#5d2c3d);--no:light-dark(#111111,#f2f2f2)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--band)}
+.note{font-size:13px;color:var(--sub);margin:0 0 10px}
+h1{font-weight:800;font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:30ch}
+.lead{font-size:17px;max-width:68ch;margin:0}
+h2{font-weight:800;font-size:clamp(22px,2.6vw,28px);line-height:1.15;letter-spacing:-.01em;margin:0 0 12px;text-wrap:balance}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,3vw,48px);align-items:start}
+.map{width:100%;max-width:560px;aspect-ratio:560/620;margin:0 auto;display:block}
+.map path{stroke:var(--bg);stroke-width:.9;cursor:pointer;transition:opacity .15s}
+.map path.sel{stroke:var(--ink);stroke-width:2.2}
+.legend{display:grid;gap:8px;margin:0 0 20px}
+.lg{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.sw{width:14px;height:14px;border-radius:3px;border:1px solid var(--rule)}
+.ct{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{grid-column:2/4;height:6px;background:var(--rule);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%}
+label{font-size:14px;color:var(--sub);display:block;margin:0 0 6px}
+select,input[type=search]{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--sub);border-radius:6px;background:var(--bg);color:var(--ink)}
+select:focus-visible,input[type=search]:focus-visible{outline:3px solid var(--cl);outline-offset:2px}
+.filter{max-width:420px;margin:0 0 8px}
+#ctab{font-size:14px}
+#ctab tbody tr{cursor:pointer}
+#ctab tbody tr:hover{background:var(--panel)}
+#ctab .sw{display:inline-block;vertical-align:-2px;margin-right:6px}
+#ctab tr[hidden]{display:none}
+.card{background:var(--panel);border-radius:10px;padding:16px 18px;margin-top:12px}
+.card h3{font-weight:800;font-size:20px;margin:0 0 8px}
+.card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:15px}
+.card dt{color:var(--sub)}
+.card dd{margin:0}
+.fed{font-size:14px;color:var(--sub);margin:12px 0 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-top:1px solid var(--rule)}
+th{font-weight:700;border-top:2px solid var(--ink)}
+td:first-child{font-weight:700;white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:clamp(20px,3vw,40px)}
+ul,ol{margin:0;padding-left:1.2em}
+li{margin:0 0 8px}
+.src{font-size:14px;color:var(--sub)}
+.src li{margin:0 0 4px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--rule)}.stack td{display:grid;grid-template-columns:7em minmax(0,1fr);gap:10px;border:0;padding:3px 0;white-space:normal}.stack td::before{content:attr(data-l);color:var(--sub);font-weight:400}}
+@media(prefers-reduced-motion:reduce){.map path{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>Alerts can reach 158 of Georgia's 159 counties, but most of that reach is untested</h1>
+<p class="lead">Use CourtLink first, since it's already in our Lexis plan. Add re:SearchGA for Fulton Superior Court and the counties only it covers. Buy Trellis for the rest only if a trial shows it picks up new Georgia filings within days. Fannin County has no alert source and needs manual checks.</p>
+</div></header>
+
+<main>
+<section class="band"><div class="wrap grid">
+<svg class="map" id="map" viewBox="0 0 560 620" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of Georgia counties colored by the alert service that would watch each one"></svg>
+<div>
+<div class="legend" id="legend"></div>
+<label for="pick">County</label>
+<select id="pick"></select>
+<div class="card" id="detail" aria-live="polite"></div>
+<p class="fed">Federal courts: CourtLink covers the Northern, Middle and Southern Districts of Georgia. <a href="#counties" style="color:inherit">Every county is listed in the table below.</a></p>
+</div>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--rule)"><div class="wrap">
+<h2>One tool per court, picked in setup order</h2>
+<p style="max-width:70ch;margin:0 0 16px">Each county takes the first tool on this list that covers it. All three tools alert on a name, not a county, so a Trellis or re:SearchGA alert will still fire on a suit in a CourtLink county. That only means a duplicate email.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Tool</th><th>Courts it handles</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>CourtLink</td><td>Federal courts in all three districts. State, Superior and Magistrate courts it covers in Chatham, Clayton, DeKalb, Gwinnett, Lowndes, Richmond, Rockdale and Spalding. Fulton State and Magistrate. Bibb Superior and Cobb Superior.</td><td>In the Lexis plan. Confirm alerts aren't billed per run.</td></tr>
+<tr><td>re:SearchGA</td><td>Fulton Superior while CourtLink's feed is down (since November 16, 2026). Cherokee, Forsyth, Glynn, Coweta Superior, Bryan, Camden, Elbert, Long, Oconee, Screven and Washington. Later: Henry Superior, Effingham, Liberty, Thomas, Evans, Jenkins and McIntosh.</td><td>Premium $13 a month or $150 a year (15 alerts). Pro $75 a month or $900 a year (unlimited). One alert alone: $5 a month. 14-day trial.</td></tr>
+<tr><td>Trellis</td><td>Everything else, including Cobb State, Bibb State, Henry, Houston, Hall, Clarke, Fayette, Douglas, Newton, Columbia, Bartow, Muscogee, Paulding, Walton and the rural counties.</td><td>Price not published. Ask for a group quote.</td></tr>
+<tr><td>PeachCourt</td><td>No alerts. Use it to confirm a hit and pull the complaint in its 149 counties.</td><td>No alert cost</td></tr>
+<tr><td>CourtListener</td><td>Not needed. It only repeats CourtLink's federal coverage.</td><td>Free</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap cols">
+<div>
+<h2>Per file</h2>
+<ol>
+<li>Find where the insured lives. A suit against a Georgia resident is usually filed there; confirm the venue rule for the file's facts.</li>
+<li>Always set a CourtLink alert: the insured as any party and each claimant's last name as plaintiff.</li>
+<li>Add a re:SearchGA or Trellis alert when the likely venue is one of theirs. For trucking, corporate or multi-defendant files, where venue could be several counties, set all three.</li>
+<li>Calendar a manual check of the venue county's court portal near the limitations date when no tool covers it.</li>
+<li>Delete the file's alerts when it closes.</li>
+</ol>
+</div>
+<div>
+<h2>For the group</h2>
+<ul>
+<li>One person, likely a paralegal, holds the re:SearchGA and Trellis seats and sets every alert. re:SearchGA subscriptions are for one user and can't be shared.</li>
+<li>CourtLink can email up to 50 recipients, so the attorney on the file gets each alert directly.</li>
+<li>Alert emails are matched to their file the same day.</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+<div>
+<h2>Test Trellis before buying</h2>
+<p style="margin:0">During a trial, look up five to ten suits the group was served in over the last few months. Note how many days after filing each one appeared. If Trellis runs more than a few days behind, it shouldn't be the statewide net; re:SearchGA Pro plus manual checks would cover the rest. The light pink counties on the map depend on this test: Trellis lists at least one tort docket in each, which doesn't show how fast new filings arrive.</p>
+</div>
+<div>
+<h2>Questions for each vendor</h2>
+<ul>
+<li>Lexis: are CourtLink alerts flat-rate, and when will Fulton Superior be back?</li>
+<li>Tyler: can name alerts be limited to certain courts? Is the Premium limit 15 active alerts, or 15 new ones a month?</li>
+<li>Trellis: how far behind are new Georgia filings, by county and court level? What's the group price?</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band" id="counties" style="border-top:1px solid var(--rule)"><div class="wrap">
+<h2>Every county, every service</h2>
+<p style="max-width:70ch;margin:0 0 14px">All 159 counties, each checked against all four services on December 9, 2026. Filter by a county or a service name; tap a row to show that county on the map.</p>
+<div class="filter"><label for="q">Filter</label><input id="q" type="search" placeholder="Henry, or Trellis" autocomplete="off"></div>
+<p class="src" id="qn" aria-live="polite" style="margin:0 0 10px"></p>
+<div class="scroll"><table class="stack" id="ctab">
+<thead><tr><th>County</th><th>Alert tool</th><th>CourtLink</th><th>re:SearchGA</th><th>Trellis</th><th>PeachCourt</th></tr></thead>
+<tbody id="cbody"></tbody></table></div>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--rule)"><div class="wrap">
+<h2>Sources</h2>
+<ul class="src">
+<li>CourtLink Court Availability and its list of courts temporarily unavailable, checked December 9, 2026.</li>
+<li>re:SearchGA list of integrated courts (help article updated August 21, 2026) and pricing page, checked December 9, 2026.</li>
+<li>Trellis county coverage pages for all 159 counties, checked December 9, 2026. 158 list at least one tort docket; Fannin lists none. 17 also have indexed documents.</li>
+<li>CourtLink, re:SearchGA and PeachCourt each publish a statewide list, so every county has a checked answer for all four services.</li>
+<li>PeachCourt map of the courts it serves, checked December 9, 2026.</li>
+<li>County outlines: U.S. Census Bureau boundaries at 1:10 million scale, via the us-atlas package.</li>
+</ul>
+</div></section>
+</main>
+
+<script src="/ga-alert-coverage/coverage.js?v=2feed64f92"></script>
+
+</body>
+</html>

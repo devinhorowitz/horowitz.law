@@ -46,7 +46,7 @@ jobs:
       #   (github.com 302s there; GitHub moved release assets off objects.* in April 2025).
       #   Actions cache/infra endpoints are auto-allowed.
       - name: Harden the runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -74,7 +74,7 @@ jobs:
       # before pinning.
       - name: Open a render-sync PR if the pages drifted
         id: pr
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           branch: bot/opinions-render
           title: 'Georgia Appellate Watch: re-render pages from opinions.json'
@@ -114,6 +114,7 @@ jobs:
             public/legislation.xml
             public/regulations.xml
             public/api/feed.json
+            public/health.txt
             public/o
             public/.well-known/security.txt
             public/devin-horowitz.vcf

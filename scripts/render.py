@@ -19,6 +19,7 @@ from xml.sax.saxutils import escape as xml_escape
 import safeio          # crash-safe atomic writes
 import jurisdictions   # per-jurisdiction court labels and citation suffixes
 import siteconfig      # site-wide config: domain, identity, window, area taxonomy
+import dormant         # the DORMANT switch: the paused notices, /health.txt and the MCP feed's flag
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB  = os.path.join(REPO, "public")   # deployed web root (Cloudflare pages_build_output_dir)
@@ -51,6 +52,11 @@ RESUME_PATH  = os.path.join(WEB, "resume.html")
 RESUME_MD_PATH = os.path.join(REPO, "resume.md")
 SECURITY_TXT_PATH = os.path.join(WEB, ".well-known", "security.txt")
 VCARD_PATH = os.path.join(WEB, "devin-horowitz.vcf")
+# The plain-text liveness probe. "ok" while running; "paused since <date>" while dormant, so nothing
+# polling it reads an intentional pause as a healthy, current site. Written from siteconfig.DORMANT.
+HEALTH_PATH = os.path.join(WEB, "health.txt")
+FOLLOW_PATH = os.path.join(WEB, "follow.html")
+INDEX_PATH  = os.path.join(WEB, "index.html")
 NOTFOUND_PATH = os.path.join(WEB, "404.html")
 # Legislative Watch (a sibling feed to opinions; see scripts/legislation.py and docs/LEGISLATION.md).
 # legislation.json is pipeline data at the repo root, like opinions.json; the page and feed are
@@ -84,7 +90,9 @@ STATIC_PAGES = [os.path.join(WEB, p) for p in
 
 
 def _rel(p):
-    return os.path.relpath(p, REPO)
+    # Forward slashes on every platform: these are compared with workflow add-paths and staged by
+    # git, and a Windows relpath ("public\\o") would never match them.
+    return os.path.relpath(p, REPO).replace(os.sep, "/")
 
 
 # The complete set of paths render() creates or maintains, as repo-relative paths -- the ONE source
@@ -99,7 +107,7 @@ def _rel(p):
 OUTPUT_PATHS = sorted({_rel(p) for p in (
     STATIC_PAGES + [HTML_PATH, ARCHIVE_PATH, XML_PATH, SITEMAP_PATH, CHANGES_PATH, STATS_PATH,
                     CHANGES_XML_PATH, DIGESTS_PATH, SECURITY_TXT_PATH, VCARD_PATH,
-                    LEG_HTML_PATH, LEG_XML_PATH, REG_XML_PATH, MCP_FEED_PATH,
+                    LEG_HTML_PATH, LEG_XML_PATH, REG_XML_PATH, MCP_FEED_PATH, HEALTH_PATH,
                     PERMA_DIR, AREAS_DIR])})
 
 _YEAR_RE = re.compile(r'(&copy;|\u00a9)\s*\d{4}')
@@ -557,6 +565,71 @@ def _flagged(entries):
     f = [e for e in entries if (e.get("treatment") or "ok") != "ok"]
     return sorted(f, key=lambda e: (e.get("treatment_date") or e["date"], int(e.get("cluster_id", 0))), reverse=True)
 
+# ---- Dormant mode (siteconfig.DORMANT; see scripts/dormant.py) ---------------------------------
+# While the site is dormant every visitor-facing surface says so, from the one switch: a short
+# static notice in a `dormant` marker region on /opinions, /legislation, /subscribe and /follow, the
+# home page's "updated as the courts hand decisions down" line, a sentence in the opinions RSS
+# description, /health.txt, and the MCP feed's `dormant` flag. Static text, no script, so the CSP is
+# untouched. Every one of them is derived at render time, so setting DORMANT back to "" and
+# re-rendering removes them all and restores the live wording.
+#
+# The notice also carries data-dormant-since, which is how opinions.js learns the date for the
+# masthead status line without a second fetch.
+_DORMANT_STYLE = ("border-left:2px solid var(--accent); padding:2px 0 2px 10px; margin:16px 0; "
+                  "font-size:13px; color:var(--fg);")
+_DORMANT_TEXT = {
+    "opinions": ("New decisions are not being added, so nothing decided after that date is covered "
+                 "here. The weekly email digests are paused too."),
+    "legislation": ("New laws, rules and ethics opinions are not being added, so nothing after that "
+                    "date is covered here. The weekly email digests are paused too."),
+    "subscribe": ("New decisions are not being added, and the weekly email digests are paused. You "
+                  "can still subscribe below; the email resumes when the watch does."),
+    "follow": ("New decisions are not being added, so nothing after that date reaches the email, the "
+               "feeds or the MCP server. The weekly email digests are paused, and the MCP server "
+               "reports <code>health: \"paused\"</code>."),
+}
+HOME_LIVE_LINE = "Updated as the courts hand decisions down."
+
+
+def dormant_notice(page, indent="    "):
+    """The paused notice for one page's `dormant` marker region; "" while running."""
+    since = dormant.since()
+    if not since:
+        return ""
+    return ('%s<p class="dormant-notice" role="note" data-dormant-since="%s" style="%s">'
+            '<strong>Paused since %s.</strong> %s</p>'
+            % (indent, since, _DORMANT_STYLE, dormant.label(since), _DORMANT_TEXT[page]))
+
+
+def home_watch_line(indent="        "):
+    """The last sentence of the home page's appellate-watch paragraph: a claim of activity while
+    running, the pause and its date while dormant."""
+    since = dormant.since()
+    if not since:
+        return indent + HOME_LIVE_LINE
+    return indent + ("Paused since %s: decisions after that date are not covered."
+                     % dormant.label(since))
+
+
+def health_text():
+    since = dormant.since()
+    if not since:
+        return "ok\n"
+    return ("paused since %s: an intentional pause, not an outage; decisions after that date are "
+            "not covered\n" % since)
+
+
+def _write_health():
+    text = health_text()
+    try:
+        with open(HEALTH_PATH, encoding="utf-8") as f:
+            if f.read() == text:
+                return
+    except OSError:
+        pass
+    safeio.atomic_write_text(HEALTH_PATH, text)
+
+
 def _write_mcp_feed():
     """Write public/api/feed.json, the MCP server's content source.
 
@@ -572,7 +645,8 @@ def _write_mcp_feed():
         # daily render-sync diff never converges and re-opens the same one-line PR forever.
         doc = mcp_feed.build_for_path(
             MCP_FEED_PATH,
-            generated=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+            generated=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            dormant=dormant.since())
         safeio.atomic_write_text(
             MCP_FEED_PATH, json.dumps(doc, separators=(",", ":"), ensure_ascii=False) + "\n")
     except Exception as e:
@@ -1419,6 +1493,7 @@ def render_legislation_page():
         # lands. Paired with the sitemap exclusion in _update_sitemap.
         robots = "" if _legislation_has_cards() else '<meta name="robots" content="noindex, follow">'
         _inject(LEG_HTML_PATH, "robots", robots)
+        _inject(LEG_HTML_PATH, "dormant", dormant_notice("legislation"))
         doc = open(LEG_HTML_PATH, encoding="utf-8").read()
         stamped = _stamp_tokens(_stamp_year(_stamp_identity(doc)))
         if stamped != doc:
@@ -1914,6 +1989,7 @@ def render(entries=None):
     # filters from drifting out of sync with the taxonomy as either one grows.
     _inject(HTML_PATH, "areachips", _area_chips())
     _inject(HTML_PATH, "jurisdictions", _jurisdiction_options())
+    _inject(HTML_PATH, "dormant", dormant_notice("opinions"))
 
     # Full archive: everything, grouped by year. Skipped gracefully if the file
     # is not present, so a missing archive.html never breaks the feed render.
@@ -1928,6 +2004,8 @@ def render(entries=None):
             "and insurance practice. Each synopsis is AI-drafted; the linked opinion is the authority. "
             "A curated core, not a complete docket. This feed covers "
             f"the most recent {siteconfig.years_word(WINDOW_YEARS)}; older opinions are archived by year at {ARCHIVE_URL}.")
+    if dormant.since():
+        desc += f" Paused since {dormant.label()}: decisions after that date are not covered."
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
            '  <channel>',
@@ -1963,6 +2041,7 @@ def render(entries=None):
             _inject(SUBSCRIBE_PATH, "areachoices", area_choices())
         if "jurischoices:start" in sub_doc:
             _inject(SUBSCRIBE_PATH, "jurischoices", jurisdiction_choices())
+        _inject(SUBSCRIBE_PATH, "dormant", dormant_notice("subscribe"))
     _write_permalinks(entries)
 
     # The /404 listing's top-level links, from siteconfig.PAGES, so a new page
@@ -1970,6 +2049,14 @@ def render(entries=None):
     # so the injected links are token- and identity-stamped with the page.
     if os.path.exists(NOTFOUND_PATH):
         _inject(NOTFOUND_PATH, "pages", _nav_block())
+
+    # The dormant notice on /follow and the home page's activity line (see "Dormant mode" above).
+    # Before the STATIC_PAGES stamp loop, like the /404 listing, so they are stamped with the page.
+    if os.path.exists(FOLLOW_PATH):
+        _inject(FOLLOW_PATH, "dormant", dormant_notice("follow"))
+    if os.path.exists(INDEX_PATH):
+        _inject(INDEX_PATH, "dormant", home_watch_line())
+    _write_health()
 
     # Footer year on the non-generated pages: stamped in place (no markers involved),
     # written only when the year actually changed, so this is inert all year and the

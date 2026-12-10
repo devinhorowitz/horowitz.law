@@ -356,7 +356,10 @@ def test_step_order_reports_after_the_failure():
     by = {st.get("name"): st for st in steps}
     assert str(by[names[i_issue]].get("if", "")).startswith("always()"), "the report must run after the failure"
     assert str(by[names[i_rec]].get("if", "")).startswith("always()"), "the memo must persist after the failure"
-    assert by[names[i_fail]].get("if") == "steps.eval.outputs.fresh_regression == 'true'"
+    # Dormant mode gates the paid half step by step (scripts/test_dormant.py holds the gate).
+    assert by[names[i_fail]].get("if") == (
+        "needs.gate.outputs.active == 'true' && steps.eval.outputs.fresh_regression == 'true'"), \
+        by[names[i_fail]].get("if")
     assert by["Report a failed run"].get("if") == (
         "failure() && (steps.regression.outcome != 'failure' || steps.issue.outcome != 'success' "
         "|| steps.record.outcome == 'failure')"), by["Report a failed run"].get("if")

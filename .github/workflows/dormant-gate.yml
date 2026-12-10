@@ -1,0 +1,87 @@
+name: dormant gate
+
+# The first job of every workflow that can spend Anthropic credit. It reads the one switch,
+# scripts/siteconfig.py's DORMANT, and tells the caller whether its work jobs may run:
+#
+#   DORMANT = ""            active=true   the normal run.
+#   DORMANT = "YYYY-MM-DD"  active=false  the caller's work jobs are SKIPPED, whole: a skipped job
+#                                         ends the run green, so nothing reports a failure, and none
+#                                         of the caller's later steps (scan status, bookkeeping
+#                                         commits, "Recovered" comments) can run and claim a
+#                                         freshness that is not there.
+#   dormant, and the caller was dispatched with run_while_dormant ticked:
+#                           active=true, run_while_dormant=1  the caller copies that into its work
+#                                         job's env as RUN_WHILE_DORMANT, the only thing that lets
+#                                         the code backstop (scripts/dormant.py, in
+#                                         update.anthropic_json and batch.submit) stand aside.
+#
+# A caller wires it like this, and scripts/test_dormant.py fails CI for any workflow that calls
+# Claude without it:
+#
+#   jobs:
+#     gate:
+#       uses: ./.github/workflows/dormant-gate.yml
+#       with:
+#         run_while_dormant: ${{ inputs.run_while_dormant == true }}
+#     work:
+#       needs: gate
+#       if: needs.gate.outputs.active == 'true'
+#       env:
+#         RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
+#
+# Minimal on purpose: a sparse checkout of the two files it reads and the runner's own python3, no
+# setup-python and no install (siteconfig.py and dormant.py are standard library only). If it errors
+# (an unreadable or malformed DORMANT), the job fails, the work jobs are skipped by their `needs`,
+# and the run ends red, which the run watchdog files. It never fails open into a paid run.
+on:
+  workflow_call:
+    inputs:
+      run_while_dormant:
+        description: 'Run the paid work anyway while the site is dormant (a deliberate one-off)'
+        type: boolean
+        default: false
+    outputs:
+      active:
+        description: "'true' when the caller's work jobs may run"
+        value: ${{ jobs.gate.outputs.active }}
+      run_while_dormant:
+        description: "'1' for a ticked override while dormant, else empty; set it as the work job's RUN_WHILE_DORMANT"
+        value: ${{ jobs.gate.outputs.run_while_dormant }}
+      since:
+        description: 'The dormant date (YYYY-MM-DD), or empty while running'
+        value: ${{ jobs.gate.outputs.since }}
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      active: ${{ steps.read.outputs.active }}
+      run_while_dormant: ${{ steps.read.outputs.run_while_dormant }}
+      since: ${{ steps.read.outputs.since }}
+    steps:
+      # Block egress: the checkout is the only network this job needs (the same GitHub hosts the
+      # watchdog allows; cache/infra endpoints are auto-allowed).
+      - name: Harden the runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/siteconfig.py
+            scripts/dormant.py
+      - name: Read the dormant switch
+        id: read
+        env:
+          RUN_WHILE_DORMANT_INPUT: ${{ inputs.run_while_dormant }}
+        run: python3 scripts/dormant.py --gate

@@ -24,6 +24,12 @@ on:
         description: 'Report only: no log annotation, no suspects file, no issue'
         type: boolean
         default: false
+      run_while_dormant:
+        # scripts/siteconfig.py DORMANT pauses this workflow (dormant-gate.yml). Tick this to run
+        # it anyway for one deliberate, paid dispatch; it sets RUN_WHILE_DORMANT=1 for the job.
+        description: 'Run even though the site is dormant (siteconfig.DORMANT): spends Anthropic credit'
+        type: boolean
+        default: false
 
 permissions:
   contents: write        # commit the annotated rejections log (bookkeeping, [skip ci])
@@ -34,15 +40,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Dormant mode: skip the whole job below while scripts/siteconfig.py DORMANT is set, unless this
+  # dispatch ticked run_while_dormant. See .github/workflows/dormant-gate.yml.
+  gate:
+    uses: ./.github/workflows/dormant-gate.yml
+    with:
+      run_while_dormant: ${{ inputs.run_while_dormant == true }}
+
   smell:
+    needs: gate
+    if: needs.gate.outputs.active == 'true'
     runs-on: ubuntu-latest
+    env:
+      RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
     timeout-minutes: 30     # watchdog: a few hundred short reasons is minutes of work
     steps:
       # Supply-chain hardening (block mode). Three-host surface: the audit model call, and
       # checkout + the bookkeeping push + the gh issue steps. No CourtListener: this job reads
       # reasons, never opinions. Cache/infra endpoints are auto-allowed.
       - name: Harden the runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >

@@ -57,6 +57,16 @@ with *different update rules*:
 `trust_silence` is the field that matters: *if this tool told me nothing changed, should I believe
 it?* A routine should refuse to digest, and refuse to conclude nothing happened, when it is `false`.
 
+### Paused (dormant mode)
+
+When the publisher pauses the pipeline (`scripts/siteconfig.py` `DORMANT` set to an ISO date),
+`render.py` writes a `dormant: {"since": "<date>"}` object into `/api/feed.json`, and that is how
+the server learns of it, since a Pages Function cannot read the Python config. `hlaw_feed_status`
+then returns `health: "paused"`, `trust_silence: false`, `paused_since` and `covered_through` (both
+the pause date), and a note that the pause is intentional rather than a breakage. Nothing decided
+after `covered_through` is in the feed. Flipping the switch back to `""` removes the object and the
+paused state, and adding or removing it does not move the feed's `generated` timestamp.
+
 This is not hypothetical: the live feed has reported a scan 0.7 hours old against content last
 changed 113.9 hours ago — a genuinely quiet stretch behind a healthy pipeline, which a consumer
 reading only content could not have told from an outage.

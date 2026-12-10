@@ -1,18 +1,28 @@
 name: opinions-maintenance
 
 # Budget-gated maintenance for the opinions funnel, with the repo keepalive and the
-# court-registry check folded in: this one daily job replaces the former keepalive.yml
+# court-registry check folded in: this one daily workflow replaces the former keepalive.yml
 # and validate-courts.yml. Daily, off-peak, self-gating. It runs the CourtListener-free
 # golden regression check and, only with comfortable CourtListener headroom, re-validates
 # a small rotating slice of published cards (maintain.py writes nothing; findings go to a
-# tracking issue). The keepalive marker commit runs first and unconditionally, so the
-# repo stays active and GitHub does not auto-disable the scheduled workflows after 60
-# days, even on a day maintenance surfaces a finding. Scheduled at 13:37 UTC, offset from
-# the funnel's :17 ticks and clear of the Thursday 21:00 to 23:59 PT CourtListener window.
+# tracking issue). The keepalive marker commit is its OWN job, with no dependency on the
+# maintenance job and no dormant gate, so the repo stays active and GitHub does not
+# auto-disable the scheduled workflows after 60 days, even on a day maintenance surfaces a
+# finding or the site is dormant (when it is the only repository activity left).
+# Scheduled at 13:37 UTC, offset from the funnel's :17 ticks and clear of the Thursday
+# 21:00 to 23:59 PT CourtListener window.
 on:
   schedule:
     - cron: '37 13 * * *'
   workflow_dispatch:
+    inputs:
+      run_while_dormant:
+        # scripts/siteconfig.py DORMANT pauses the maintenance job (dormant-gate.yml); the
+        # keepalive job runs regardless. Tick this to run the maintenance job anyway for one
+        # deliberate, paid dispatch (the first step of resuming); it sets RUN_WHILE_DORMANT=1.
+        description: 'Run the maintenance job even though the site is dormant (siteconfig.DORMANT): spends Anthropic credit'
+        type: boolean
+        default: false
 
 permissions:
   contents: write         # the keepalive marker commit; maintain.py itself still writes nothing
@@ -23,18 +33,72 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  maintain:
+  # Keepalive (folded from keepalive.yml): a daily marker commit keeps the repository active so
+  # GitHub does not auto-disable the scheduled workflows after 60 days. Its own job, needing nothing
+  # and gated by nothing, so neither a maintenance finding nor dormant mode can stop it: while the
+  # site is dormant it is the ONLY repository activity, and heartbeat.yml alerts when its marker
+  # gets old (siteconfig.KEEPALIVE_MAX_AGE_HOURS). [skip ci] and a path CI does not watch, so it
+  # never spins CI.
+  keepalive:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Block egress: checkout and the push only.
+      - name: Harden the runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            api.github.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Keepalive marker
+        run: |
+          mkdir -p .github
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/keepalive.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/keepalive.txt
+          git commit -m "chore: keepalive [skip ci]" || { echo "nothing to commit"; exit 0; }
+          bash scripts/push_main.sh
+
+      - name: Run summary
+        if: success()
+        run: |
+          {
+            echo "## Keepalive"
+            echo ""
+            echo "- Keepalive: committed"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Dormant mode: skip the maintenance job below while scripts/siteconfig.py DORMANT is set, unless
+  # this dispatch ticked run_while_dormant. The keepalive job above is deliberately NOT gated. See
+  # .github/workflows/dormant-gate.yml.
+  gate:
+    uses: ./.github/workflows/dormant-gate.yml
+    with:
+      run_while_dormant: ${{ inputs.run_while_dormant == true }}
+
+  maintain:
+    needs: gate
+    if: needs.gate.outputs.active == 'true'
+    runs-on: ubuntu-latest
+    env:
+      RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
     timeout-minutes: 30     # watchdog: the golden check + a small slice + the court check is minutes of work
     steps:
       # Supply-chain hardening (block mode). The external-link step was dropped (lychee
       # covers external links), leaving a bounded surface, the same five hosts golden-check runs:
       #   api.anthropic.com  cross-check and golden-check model calls.
       #   www.courtlistener.com / storage.courtlistener.com  court-registry validate, card text, PDF.
-      #   github.com / api.github.com  checkout + keepalive push, and the issue-management gh steps.
+      #   github.com / api.github.com  checkout, and the issue-management gh steps.
       # Cache/infra endpoints are auto-allowed.
       - name: Harden the runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -47,20 +111,6 @@ jobs:
             raw.githubusercontent.com:443
             api.github.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Keepalive (folded from keepalive.yml): a daily marker commit keeps the repository
-      # active so GitHub does not auto-disable the scheduled workflows after 60 days.
-      # First and unconditional, so it happens even if a later step surfaces a finding;
-      # [skip ci] and a path CI does not watch, so it never spins CI.
-      - name: Keepalive marker
-        run: |
-          mkdir -p .github
-          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/keepalive.txt
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/keepalive.txt
-          git commit -m "chore: keepalive [skip ci]" || { echo "nothing to commit"; exit 0; }
-          bash scripts/push_main.sh
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -203,8 +253,9 @@ jobs:
           set -o pipefail
           python scripts/maintain.py 2>&1 | tee ./maintain-out.txt
 
-      # A one-glance record of the daily chore on the run page: keepalive, the court-registry
-      # outcome (from the validate step's exit code), and that the golden cross-check ran.
+      # A one-glance record of the daily chore on the run page: the court-registry outcome (from
+      # the validate step's exit code), the feed shape, and that the golden cross-check ran. The
+      # keepalive job writes its own line.
       - name: Run summary
         if: success()
         env:
@@ -226,7 +277,6 @@ jobs:
           {
             echo "## Daily maintenance"
             echo ""
-            echo "- Keepalive: committed"
             echo "- Court registry: $reg"
             echo "- Feed shape: $feed"
             echo "- Golden cross-check: ran"

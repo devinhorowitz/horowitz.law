@@ -25,6 +25,13 @@ on:
         description: 'Create the broadcast but do not send it, to review in Resend (true/false)'
         required: false
         default: 'false'
+      run_while_dormant:
+        # scripts/siteconfig.py DORMANT pauses this workflow (dormant-gate.yml): no new decisions
+        # are being added, so a digest could only re-send old ones or say nothing. Tick this to
+        # send (or dry-run) one anyway, e.g. the first digest after resuming.
+        description: 'Run even though the site is dormant (siteconfig.DORMANT)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,7 +45,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Dormant mode: no digest while scripts/siteconfig.py DORMANT is set. Nothing new is being added,
+  # so the only thing a send could do is mislead. Unless this dispatch ticked run_while_dormant.
+  # See .github/workflows/dormant-gate.yml.
+  gate:
+    uses: ./.github/workflows/dormant-gate.yml
+    with:
+      run_while_dormant: ${{ inputs.run_while_dormant == true }}
+
   digest:
+    needs: gate
+    if: needs.gate.outputs.active == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20     # watchdog: the email broadcast is quick; fail fast if it stalls
     steps:
@@ -49,7 +66,7 @@ jobs:
       #   api.github.com  the failure-alert gh step only.
       # The dry-run artifact upload uses auto-allowed Actions storage; cache/infra auto-allowed.
       - name: Harden the runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -92,7 +109,7 @@ jobs:
 
       - name: Upload preview (dry run only)
         if: ${{ github.event.inputs.dry_run == 'true' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: digest-preview
           path: digest_preview.html
