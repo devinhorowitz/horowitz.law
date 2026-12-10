@@ -15,7 +15,14 @@ name: dependency-bump review
 on:
   schedule:
     - cron: '27 */6 * * *'   # every 6 hours, offset from automerge (:47) and the funnel (:17)
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      run_while_dormant:
+        # scripts/siteconfig.py DORMANT pauses this workflow (dormant-gate.yml). Tick this to run
+        # it anyway for one deliberate, paid dispatch; it sets RUN_WHILE_DORMANT=1 for the job.
+        description: 'Run even though the site is dormant (siteconfig.DORMANT): spends Anthropic credit'
+        type: boolean
+        default: false
 
 permissions:
   contents: read           # checkout; dep_review.py reads its usage notes from the tree
@@ -26,8 +33,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Dormant mode: skip the whole job below while scripts/siteconfig.py DORMANT is set, unless this
+  # dispatch ticked run_while_dormant. See .github/workflows/dormant-gate.yml.
+  gate:
+    uses: ./.github/workflows/dormant-gate.yml
+    with:
+      run_while_dormant: ${{ inputs.run_while_dormant == true }}
+
   review:
+    needs: gate
+    if: needs.gate.outputs.active == 'true'
     runs-on: ubuntu-latest
+    env:
+      RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
     timeout-minutes: 20    # each review runs through the Batch API (50% cheaper), so the job polls
                            # per held PR -- usually minutes each; dep_review.py caps its wait at
                            # DEP_REVIEW_BATCH_SEC (480s). Major bumps are rare, so this is seldom >1.

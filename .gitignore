@@ -21,6 +21,7 @@ scripts/queue_cases_pr_body.md
 scripts/queue_audit_stamps.json
 scripts/assess_precedential_pr_body.md
 scripts/heartbeat_alert.md
+scripts/keepalive_alert.md
 scripts/feed_check_alert.md
 scripts/diagnosis.md
 scripts/dep_review_comment.md

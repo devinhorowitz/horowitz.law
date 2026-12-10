@@ -24,12 +24,29 @@ name: Model watch (Claude model pins)
 # removed on 2026-08-18 -- the pins live in scripts/update.py and scripts/treatment.py only
 # -- so model_watch.PIN_FILES no longer touches this directory and the elevated scope is
 # standing privilege with nothing behind it.
+#
+# DORMANT MODE (scripts/siteconfig.py DORMANT set; see dormant-gate.yml). Only the PAID half is
+# gated, step by step, because the free half is what a resume needs first: the Models API listing
+# (a GET, no credit) still runs daily and still reports newer models and any pinned id the API no
+# longer lists, on the run summary. What is skipped is everything that spends or claims a verdict:
+# the pin rewrite (--apply), the golden-set eval, the bump PR, the "no PAT" note (it would report an
+# unrun eval as passed), the regression failure, the verdict issue and the memo commit. And while
+# dormant the free check can never fail the run (continue-on-error), so a Models API hiccup or an
+# effort-rule disagreement posts nothing to the failure issue; it shows on the run page as a warning.
+# Tick run_while_dormant on a dispatch to run the whole thing, paid eval included.
 
 on:
   schedule:
     - cron: '23 6 * * *'   # daily, offset from the funnel and render-sync. Detection is a single
                            # Models-API GET; the model-spend golden eval runs only on an upgrade.
-  workflow_dispatch: {}    # run by hand from the Actions tab any time
+  workflow_dispatch:       # run by hand from the Actions tab any time
+    inputs:
+      run_while_dormant:
+        # scripts/siteconfig.py DORMANT gates the paid half of this workflow (above). Tick this to
+        # run the golden eval anyway for one deliberate dispatch; it sets RUN_WHILE_DORMANT=1.
+        description: 'Run the paid golden eval even though the site is dormant (siteconfig.DORMANT): spends Anthropic credit'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -44,8 +61,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Dormant mode. Unlike the other gated workflows the job below always runs (its Models API check
+  # is free); the gate's `active` output switches off its paid steps one by one, each carrying
+  # `needs.gate.outputs.active == 'true'` in its `if`. See the DORMANT MODE note above.
+  gate:
+    uses: ./.github/workflows/dormant-gate.yml
+    with:
+      run_while_dormant: ${{ inputs.run_while_dormant == true }}
+
   watch:
+    needs: gate
     runs-on: ubuntu-latest
+    env:
+      RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
     timeout-minutes: 20
     steps:
       # Block egress to all but: api.anthropic.com (the Models API and the golden eval's
@@ -87,11 +115,37 @@ jobs:
       # PR takes effect. No edits when nothing is newer. Exit 3 means update.py's effort rule
       # disagrees with the Models API about a pin or candidate: nothing is judged, and the
       # failure reporter files it.
+      #
+      # While dormant this is the FREE check only: no --apply (nothing downstream would test or
+      # propose the bump), and continue-on-error, so it cannot fail the run or reach the failure
+      # issue. Its findings (newer models, a pinned id the API no longer lists) are on the run
+      # summary for the resume decision (docs/MAINTENANCE.md, Dormant mode).
       - name: Check the Models API and stage any bump
         id: watch
+        continue-on-error: ${{ needs.gate.outputs.active != 'true' }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python scripts/model_watch.py --apply
+          APPLY: ${{ needs.gate.outputs.active == 'true' && '--apply' || '' }}
+        run: python scripts/model_watch.py $APPLY
+
+      # Dormant: say what was not done, so a listed upgrade is not read as evaluated.
+      - name: Note the dormant skip
+        if: always() && needs.gate.outputs.active != 'true'
+        env:
+          SINCE: ${{ needs.gate.outputs.since }}
+          OUTCOME: ${{ steps.watch.outcome }}
+        run: |
+          {
+            echo "### Model watch: dormant since $SINCE"
+            echo ""
+            echo "The site is paused (scripts/siteconfig.py DORMANT). The free Models API check above ran"
+            echo "(outcome: $OUTCOME); the pin rewrite, the paid golden-set eval, the bump PR and the verdict"
+            echo "issue were skipped. Any upgrade listed above is NOT evaluated. Dispatch with"
+            echo "run_while_dormant to evaluate it."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$OUTCOME" = "failure" ]; then
+            echo "::warning title=Model watch (dormant)::the free Models API check failed; see its log. Not filed while dormant."
+          fi
 
       # Golden-set gate, only when a bump was staged. update.py reads the model from its
       # now-edited default, so this runs the new model, through the production request
@@ -113,7 +167,7 @@ jobs:
       # stored no verdict for it, so the next run judges the candidate again.
       - name: Golden-set check against the candidate
         id: eval
-        if: steps.watch.outputs.upgrade == 'true'
+        if: needs.gate.outputs.active == 'true' && steps.watch.outputs.upgrade == 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           BODY: ${{ steps.watch.outputs.body_path }}
@@ -153,7 +207,7 @@ jobs:
       # longer needs Workflows scope. Skipped cleanly when the PAT is unset.
       - name: Open the bump PR
         id: pr
-        if: steps.watch.outputs.upgrade == 'true' && steps.pat.outputs.has == 'true'
+        if: needs.gate.outputs.active == 'true' && steps.watch.outputs.upgrade == 'true' && steps.pat.outputs.has == 'true'
         uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
         with:
           token: ${{ secrets.MODEL_WATCH_TOKEN }}
@@ -178,7 +232,7 @@ jobs:
       # If an upgrade exists but no PAT is configured, say so on the run summary. The verdict
       # itself reaches a person through the tracking issue below, not only this summary.
       - name: Note when no PAT is configured
-        if: steps.watch.outputs.upgrade == 'true' && steps.pat.outputs.has != 'true'
+        if: needs.gate.outputs.active == 'true' && steps.watch.outputs.upgrade == 'true' && steps.pat.outputs.has != 'true'
         run: |
           if [ "${{ steps.eval.outputs.regressed }}" = "true" ]; then
             result="but it REGRESSED on the golden set (see the eval step), so do not apply it as-is"
@@ -199,7 +253,7 @@ jobs:
       # re-failing an unchanged verdict every day is noise, not signal.
       - name: Fail on a new regression
         id: regression
-        if: steps.eval.outputs.fresh_regression == 'true'
+        if: needs.gate.outputs.active == 'true' && steps.eval.outputs.fresh_regression == 'true'
         run: |
           echo "Golden-set regression on the candidate model; the verdict is on the tracking issue."
           exit 1
@@ -211,7 +265,7 @@ jobs:
       # reads a failure with no reporting step after it as unreported).
       - name: Report the candidate verdict on the tracking issue
         id: issue
-        if: always() && steps.watch.outputs.upgrade == 'true' && steps.eval.outcome == 'success'
+        if: always() && needs.gate.outputs.active == 'true' && steps.watch.outputs.upgrade == 'true' && steps.eval.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ steps.pr.outputs.pull-request-url }}
@@ -241,7 +295,7 @@ jobs:
       # (GitHub's anti-recursion rule): this commit triggers no CI run and needs no skip token.
       - name: Record the golden verdicts on main
         id: record
-        if: always() && steps.eval.outcome != 'skipped'
+        if: always() && needs.gate.outputs.active == 'true' && steps.eval.outcome != 'skipped'
         run: |
           if [ ! -f model_watch_state.json ]; then
             echo "no golden verdicts to record"; exit 0

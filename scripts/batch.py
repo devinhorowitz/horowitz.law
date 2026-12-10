@@ -161,8 +161,27 @@ def from_body(custom_id, body):
                    b.pop("messages"), b.pop("max_tokens"), **b)
 
 
+def _refuse_while_dormant(label):
+    """The dormant-mode backstop for the one paid call in this module (status, collect, fetch and
+    cancel only read or stop a batch that was already paid for). Raises before any network request
+    while siteconfig.DORMANT is set, unless RUN_WHILE_DORMANT=1.
+
+    dormant is imported here, not at the top, to keep this module's import-time contract (standard
+    library only); it is itself a leaf (siteconfig only). The error is update.DormantError -- a
+    ConfigError, so every caller already stops the run on it -- whenever update is loaded, which
+    it is in any process that could catch update.ConfigError at all; otherwise dormant.DormantError,
+    its base."""
+    import sys
+    import dormant
+    upd = sys.modules.get("update")
+    exc = getattr(upd, "DormantError", None) or dormant.DormantError
+    dormant.refuse_paid_call("batch submit, %s" % label, exc)
+
+
 def submit(requests, label="batch"):
-    """POST a list of {custom_id, params} request lines. Returns the batch id."""
+    """POST a list of {custom_id, params} request lines. Returns the batch id. Refused, with no
+    network request, while the site is dormant (see _refuse_while_dormant)."""
+    _refuse_while_dormant(label)
     if not requests:
         raise BatchError("submit: no requests")
     obj = json.loads(_send("POST", API, {"requests": requests}, label))

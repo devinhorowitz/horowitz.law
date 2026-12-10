@@ -59,6 +59,12 @@ on:
         description: 'Sweep only: comma-separated court ids (blank = ga,gactapp,ca11,scotus). Chunk gactapp by quarter to stay within one run.'
         type: string
         default: ''
+      run_while_dormant:
+        # scripts/siteconfig.py DORMANT pauses this workflow (dormant-gate.yml). Tick this to run
+        # it anyway for one deliberate, paid dispatch; it sets RUN_WHILE_DORMANT=1 for the job.
+        description: 'Run even though the site is dormant (siteconfig.DORMANT): spends Anthropic credit'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -76,8 +82,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Dormant mode: skip the whole job below while scripts/siteconfig.py DORMANT is set, unless this
+  # dispatch ticked run_while_dormant. See .github/workflows/dormant-gate.yml.
+  gate:
+    uses: ./.github/workflows/dormant-gate.yml
+    with:
+      run_while_dormant: ${{ inputs.run_while_dormant == true }}
+
   backfill:
+    needs: gate
+    if: needs.gate.outputs.active == 'true'
     runs-on: ubuntu-latest
+    env:
+      RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
     timeout-minutes: 60     # watchdog: bound a stuck seed run well under GitHub's 6h cap
     steps:
       # Supply-chain hardening (block mode).
@@ -166,6 +183,7 @@ jobs:
             public/opinions.xml
             public/regulations.xml
             public/api/feed.json
+            public/health.txt
             public/resume.html
             public/sitemap.xml
             public/stats.html

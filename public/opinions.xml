@@ -4,7 +4,7 @@
     <title>horowitz.law: Georgia Appellate Watch</title>
     <link>https://horowitz.law/opinions</link>
     <atom:link href="https://horowitz.law/opinions.xml" rel="self" type="application/rss+xml" />
-    <description>AI-assisted synopses of new Georgia appellate, Eleventh Circuit, and U.S. Supreme Court opinions, filtered for civil litigation and insurance practice. Each synopsis is AI-drafted; the linked opinion is the authority. A curated core, not a complete docket. This feed covers the most recent two years; older opinions are archived by year at https://horowitz.law/archive.</description>
+    <description>AI-assisted synopses of new Georgia appellate, Eleventh Circuit, and U.S. Supreme Court opinions, filtered for civil litigation and insurance practice. Each synopsis is AI-drafted; the linked opinion is the authority. A curated core, not a complete docket. This feed covers the most recent two years; older opinions are archived by year at https://horowitz.law/archive. Paused since Oct 1, 2026: decisions after that date are not covered.</description>
     <language>en-us</language>
     <lastBuildDate>Tue, 29 Sep 2026 12:00:00 -0400</lastBuildDate>
     <generator>horowitz.law Georgia Appellate Watch (prototype)</generator>

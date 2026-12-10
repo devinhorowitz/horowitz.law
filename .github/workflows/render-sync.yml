@@ -114,6 +114,7 @@ jobs:
             public/legislation.xml
             public/regulations.xml
             public/api/feed.json
+            public/health.txt
             public/o
             public/.well-known/security.txt
             public/devin-horowitz.vcf

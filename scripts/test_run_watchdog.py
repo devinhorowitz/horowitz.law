@@ -320,9 +320,11 @@ def test_matches_the_workflow():
     # The exclusions are a decision, not an oversight. The first four run against a PR, where
     # a failure is already visible in the checks list. The probe is different: it is an
     # experiment whose whole purpose is to be killed sometimes, so its failures are the data
-    # and filing an issue for each one would bury the real signal.
+    # and filing an issue for each one would bury the real signal. The dormant gate is a
+    # reusable workflow (workflow_call only): it never runs on its own, only as the first job of
+    # a watched workflow's run, whose failure the watchdog already sees.
     expected_unwatched = {"CI", "Ruff lint", "opinions-diagnose", "opinions-review-veto",
-                          "Runner reclamation probe"}
+                          "Runner reclamation probe", "dormant gate"}
     actual_unwatched = set(real) - set(watched) - {name}
     check("only the PR-time workflows are left unwatched",
           actual_unwatched == expected_unwatched,

@@ -20,6 +20,13 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import batch          # noqa: E402  (sys.path shim must run first)
+import siteconfig  # noqa: E402
+
+# Hermetic against the committed dormant switch: these tests drive the paid-call paths through
+# stubbed transports and assert how the LIVE pipeline behaves, so they run as if the site were
+# running whatever scripts/siteconfig.py's DORMANT says today. The dormant behaviour itself is
+# covered by scripts/test_dormant.py.
+siteconfig.DORMANT = ""
 
 FAILS = []
 CASES = [0]

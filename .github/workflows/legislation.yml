@@ -21,6 +21,12 @@ on:
         description: 'Dry run (print drafted cards as JSON; write nothing, open no PR)'
         type: boolean
         default: true
+      run_while_dormant:
+        # scripts/siteconfig.py DORMANT pauses this workflow (dormant-gate.yml). Tick this to run
+        # it anyway for one deliberate, paid dispatch; it sets RUN_WHILE_DORMANT=1 for the job.
+        description: 'Run even though the site is dormant (siteconfig.DORMANT): spends Anthropic credit'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -35,7 +41,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Dormant mode: skip the whole job below while scripts/siteconfig.py DORMANT is set, unless this
+  # dispatch ticked run_while_dormant. See .github/workflows/dormant-gate.yml.
+  gate:
+    uses: ./.github/workflows/dormant-gate.yml
+    with:
+      run_while_dormant: ${{ inputs.run_while_dormant == true }}
+
   legislation:
+    needs: gate
+    if: needs.gate.outputs.active == 'true'
     runs-on: ubuntu-latest
     # The hard backstop. It must cover every watch step's own timeout-minutes, plus the setup steps
     # and the steps that save the run (results, bookkeeping, render, review PR, failure report).
@@ -47,6 +62,7 @@ jobs:
     env:
       # --json previews (a manual dispatch defaults to dry_run); --apply writes cards and state.
       WATCH_MODE: ${{ inputs.dry_run == true && '--json' || '--apply' }}
+      RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
     steps:
       # Supply-chain hardening (block mode). Egress this job needs:
       #   api.legiscan.com          the enacted-bill data (getSessionList / getMasterList / getBill).
@@ -299,6 +315,7 @@ jobs:
             public/opinions.xml
             public/regulations.xml
             public/api/feed.json
+            public/health.txt
             public/resume.html
             public/sitemap.xml
             public/stats.html

@@ -27,6 +27,12 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import heartbeat  # noqa: E402
+import siteconfig  # noqa: E402
+
+# Hermetic against the committed dormant switch: the stall branches below are the LIVE behaviour,
+# so they run as if the site were running whatever scripts/siteconfig.py's DORMANT says today. The
+# dormant branch is driven explicitly at the end, and in scripts/test_dormant.py.
+siteconfig.DORMANT = ""
 
 FAILS = []
 NOW = datetime.datetime(2026, 7, 11, 12, 0, 0, tzinfo=datetime.timezone.utc)
@@ -100,6 +106,30 @@ def run_manifest(manifest, days=90.0, write=True, alert=None):
                 alert.append(open(ap, encoding="utf-8").read() if os.path.exists(ap) else "")
             (heartbeat.SA_PATH, heartbeat.SA_ALERT_PATH,
              heartbeat._now, heartbeat.SA_DAYS) = saved
+
+
+def run_keepalive(content, hours=96.0, write=True, alert=None):
+    """Point heartbeat's keepalive path at a synthetic marker with a pinned clock, restoring after.
+    content: the text written as .github/keepalive.txt; write=False omits the file."""
+    saved = (heartbeat.KEEPALIVE_PATH, heartbeat.KEEPALIVE_ALERT_PATH, heartbeat._now,
+             heartbeat.KEEPALIVE_HOURS)
+    with tempfile.TemporaryDirectory() as d:
+        kp = os.path.join(d, "keepalive.txt")
+        if write:
+            with open(kp, "w") as f:
+                f.write(content)
+        heartbeat.KEEPALIVE_PATH = kp
+        heartbeat.KEEPALIVE_ALERT_PATH = os.path.join(d, "alert.md")
+        heartbeat._now = lambda: NOW
+        heartbeat.KEEPALIVE_HOURS = hours
+        try:
+            return heartbeat.keepalive_check()
+        finally:
+            if alert is not None:
+                ap = heartbeat.KEEPALIVE_ALERT_PATH
+                alert.append(open(ap, encoding="utf-8").read() if os.path.exists(ap) else "")
+            (heartbeat.KEEPALIVE_PATH, heartbeat.KEEPALIVE_ALERT_PATH, heartbeat._now,
+             heartbeat.KEEPALIVE_HOURS) = saved
 
 
 def main():
@@ -224,10 +254,46 @@ def main():
     check("threshold 0 disables the check (empty manifest)",
           run_manifest(empty, days=0.0) == 0)
 
+    print("dormant mode:")
+    # Dormant: a stale scan is the expected state, so no stall verdict at all (6), and it must win
+    # over every stall branch -- a missing status.json included -- or the stall issue keeps filling.
+    siteconfig.DORMANT = "2026-10-01"
+    try:
+        check("dormant + stale scan -> 6, not a stall",
+              run({"scanned_at": stamp(70)}, [{"first_seen": stamp(70, with_time=False)}]) == 6)
+        check("dormant + missing status.json -> 6",
+              run(None, [{"first_seen": stamp(1, with_time=False)}]) == 6)
+        check("dormant + healthy funnel -> 6, never 0 (0 posts 'Recovered')",
+              run({"scanned_at": stamp(0.1)}, [{"first_seen": stamp(2, with_time=False)}]) == 6)
+        # The skill manifest is not about the credit: same verdict dormant or not.
+        check("dormant leaves the skill-manifest check alone",
+              run_manifest({"generated_at": gen(400), "skill_count": 3,
+                            "by_authority": {"x": ["s"]}}) == 5)
+        alert = []
+        check("dormant: a stale keepalive still alerts (7)",
+              run_keepalive(stamp(5), alert=alert) == 7)
+        check("the dormant keepalive alert says it is the only activity left",
+              "only activity left" in alert[0], alert[0][:120])
+    finally:
+        siteconfig.DORMANT = ""
+
+    print("keepalive marker:")
+    check("fresh keepalive -> 0", run_keepalive(stamp(1)) == 0)
+    check("keepalive inside the margin (95h) -> 0", run_keepalive(stamp(95 / 24.0)) == 0)
+    alert = []
+    check("keepalive past the threshold (97h) -> 7", run_keepalive(stamp(97 / 24.0), alert=alert) == 7)
+    check("the stale-keepalive alert names the threshold and the 60-day rule",
+          "96" in alert[0] and "60" in alert[0], alert[0][:120])
+    check("missing keepalive -> 7 (a net that cannot read its stamp must not report fresh)",
+          run_keepalive("", write=False) == 7)
+    check("unparseable keepalive -> 7", run_keepalive("yesterday-ish") == 7)
+    check("the real marker's format parses (date -u +%Y-%m-%dT%H:%M:%SZ)",
+          run_keepalive(NOW.strftime("%Y-%m-%dT%H:%M:%SZ") + "\n") == 0)
+
     if FAILS:
         print("\nFAILED: %s" % ", ".join(FAILS))
         return 1
-    print("\nALL TESTS PASSED (29 checks)")
+    print("\nALL TESTS PASSED (42 checks)")
     return 0
 
 

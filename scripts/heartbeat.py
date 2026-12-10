@@ -33,6 +33,17 @@ committed by hand and goes stale on its own. Its being stale says nothing about 
 is alive, and folding it in would both mislabel the issue ("possible stall") and suppress the
 healthy-run ping to the external monitor, making a rotting manifest look like GitHub's crons had
 died. Separate signal, separate exit code, separate issue.
+
+DORMANT MODE (siteconfig.DORMANT set; see scripts/dormant.py). The funnel is paused on purpose, so
+a stale scan is the expected state, not a stall: check() prints the pause and exits 6 instead of 3
+or 4, and heartbeat.yml then posts no stall alert and no stall comment (not even "Recovered", which
+would be just as false). The skill-manifest check is unaffected: it is not about the credit.
+
+A FOURTH signal runs under --keepalive (exit 7 = stale, missing or unreadable; 0 = fresh), in both
+modes: the age of .github/keepalive.txt, the daily marker commit that keeps GitHub from disabling
+every scheduled workflow after 60 days without repository activity. While dormant that commit is the
+only activity left, so its death would take every cron down with it, this one included; the check
+fires long before day 60 (siteconfig.KEEPALIVE_MAX_AGE_HOURS).
 """
 import datetime
 import json
@@ -51,8 +62,17 @@ CONTENT_DAYS = float(os.environ.get("HEARTBEAT_CONTENT_DAYS", "30"))
 
 # Config lives in siteconfig, not in a GitHub Variable; the env var is a one-run override.
 import siteconfig   # noqa: E402  (after the constants it feeds, kept beside them on purpose)
+import dormant      # noqa: E402  (the DORMANT switch, read at call time)
 SA_DAYS = float(os.environ.get("HEARTBEAT_SKILL_MANIFEST_DAYS",
                                siteconfig.SKILL_MANIFEST_MAX_AGE_DAYS))
+
+KEEPALIVE_PATH = os.path.join(REPO, ".github", "keepalive.txt")
+KEEPALIVE_ALERT_PATH = os.path.join(REPO, "scripts", "keepalive_alert.md")
+KEEPALIVE_HOURS = float(siteconfig.KEEPALIVE_MAX_AGE_HOURS)
+
+# Exit codes beyond the stall pair (3, 4) and the skill manifest (5).
+DORMANT_CODE = 6     # paused on purpose: no stall verdict, no stall alert, no "Recovered"
+KEEPALIVE_CODE = 7   # the keepalive marker is stale, missing or unreadable
 
 
 def _now():
@@ -88,6 +108,12 @@ def _write_alert(body, path=None):
 
 
 def check():
+    paused = dormant.since()
+    if paused:
+        print("Heartbeat: dormant since %s (scripts/siteconfig.py DORMANT). The funnel is paused on "
+              "purpose, so a stale scan is expected and the stall check is off: no stall alert, no "
+              "stall comment. The keepalive check (--keepalive) still runs." % paused)
+        return DORMANT_CODE
     now = _now()
     # --- funnel liveness: when did a scan last complete? ---
     scanned = None
@@ -233,6 +259,49 @@ def skill_manifest_check():
     return 5
 
 
+def keepalive_check():
+    """Age of .github/keepalive.txt. 7 = stale, missing or undatable; 0 = fresh.
+
+    Missing or unreadable is an alert, on the same reasoning as the malformed-file branches above: a
+    freshness net that cannot read its own timestamp must not report fresh. The marker is written by
+    the ungated keepalive job in maintain.yml, daily; GitHub starts scheduled runs late and sometimes
+    drops one, which is what the margin in siteconfig.KEEPALIVE_MAX_AGE_HOURS absorbs."""
+    stamp = None
+    try:
+        with open(KEEPALIVE_PATH, encoding="utf-8") as f:
+            stamp = _parse(f.read().strip())
+    except OSError:
+        stamp = None
+    why = ("It is the daily commit that keeps GitHub from disabling every scheduled workflow after 60 "
+           "days without repository activity%s, so if it has stopped, every cron here (this heartbeat "
+           "included) goes quiet on day 60 with no alert at all. Check the keepalive job of the "
+           "**opinions-maintenance** workflow (maintain.yml) and its recent runs, and dispatch that "
+           "workflow by hand to write a fresh marker."
+           % ("; while the site is dormant it is the only activity left" if dormant.since() else ""))
+    if stamp is None:
+        body = ("Keepalive: `.github/keepalive.txt` is missing or has no readable timestamp, so the "
+                "keepalive's last run can't be confirmed. " + why)
+        print(body)
+        _write_alert(body, KEEPALIVE_ALERT_PATH)
+        return KEEPALIVE_CODE
+    age_h = (_now() - stamp).total_seconds() / 3600.0
+    if age_h <= KEEPALIVE_HOURS:
+        print("Keepalive OK: marker written %s (%.0fh ago; threshold %.0fh)."
+              % (stamp.strftime("%Y-%m-%dT%H:%M:%SZ"), age_h, KEEPALIVE_HOURS))
+        return 0
+    body = ("Keepalive: `.github/keepalive.txt` was last written **%.0f hours ago** (%s; threshold "
+            "%.0fh, siteconfig.KEEPALIVE_MAX_AGE_HOURS). %s"
+            % (age_h, stamp.strftime("%Y-%m-%dT%H:%M:%SZ"), KEEPALIVE_HOURS, why))
+    print(body)
+    _write_alert(body, KEEPALIVE_ALERT_PATH)
+    return KEEPALIVE_CODE
+
+
 if __name__ == "__main__":
     import sys
-    sys.exit(skill_manifest_check() if "--skill-manifest" in sys.argv[1:] else check())
+    args = sys.argv[1:]
+    if "--skill-manifest" in args:
+        sys.exit(skill_manifest_check())
+    if "--keepalive" in args:
+        sys.exit(keepalive_check())
+    sys.exit(check())

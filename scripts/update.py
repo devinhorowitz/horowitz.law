@@ -65,6 +65,7 @@ import cl_rate           # shared CourtListener REST budget (limits, pacing, def
 import urllib.request, urllib.parse, urllib.error
 import xml.etree.ElementTree as ET
 import siteconfig        # shared practice-area taxonomy and site config
+import dormant           # the DORMANT switch: anthropic_json refuses a paid call while it is set
 
 AREA_CODES_STR = ", ".join(siteconfig.AREA_CODES)  # prompt-injected; single source of truth
 # The glossed taxonomy block, one line per code, injected into both TRIAGE_SYSTEM and SYSTEM so
@@ -91,6 +92,13 @@ class ConfigError(RuntimeError):
     depleted credit balance, or a retired model id. Distinct from a transient
     error so the run can stop fast and exit non-zero (surfacing it by email)
     instead of silently deferring like it does for an outage or a rate limit."""
+
+
+class DormantError(ConfigError, dormant.DormantError):
+    """A paid model call refused before any network request because siteconfig.DORMANT is set and
+    this run is not a deliberate override (RUN_WHILE_DORMANT=1). A ConfigError, so every caller
+    stops the run on it exactly as it does for an empty balance: the backstop for a workflow that
+    was not wired to the dormant gate (see scripts/dormant.py)."""
 
 
 class TransientAPIError(RuntimeError):
@@ -1683,7 +1691,11 @@ RETRY_STATUS = {429, 500, 502, 503, 529}
 
 def anthropic_json(body, label="call"):
     """POST to the Messages API. Retries 429 and 5xx with backoff, and on a final
-    failure raises with the API's own error body so the cause names itself."""
+    failure raises with the API's own error body so the cause names itself.
+
+    Refuses first, with DormantError and no network request, while siteconfig.DORMANT is set
+    (unless RUN_WHILE_DORMANT=1): this is one of the two places a paid request leaves the repo."""
+    dormant.refuse_paid_call("%s %s" % (label, body.get("model", "?")), DormantError)
     # Cache the static system prompt so repeated same-model calls in one 5-minute
     # window can bill it at the cache-read rate. Behavior-neutral: the model sees
     # identical content, and a system below the model's minimum cacheable prefix is

@@ -33,6 +33,12 @@ on:
         description: 'Dry run (preview citing opinions + flags in the log; write nothing, open no PR)'
         type: boolean
         default: true
+      run_while_dormant:
+        # scripts/siteconfig.py DORMANT pauses this workflow (dormant-gate.yml). Tick this to run
+        # it anyway for one deliberate, paid dispatch; it sets RUN_WHILE_DORMANT=1 for the job.
+        description: 'Run even though the site is dormant (siteconfig.DORMANT): spends Anthropic credit'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -48,8 +54,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Dormant mode: skip the whole job below while scripts/siteconfig.py DORMANT is set, unless this
+  # dispatch ticked run_while_dormant. See .github/workflows/dormant-gate.yml.
+  gate:
+    uses: ./.github/workflows/dormant-gate.yml
+    with:
+      run_while_dormant: ${{ inputs.run_while_dormant == true }}
+
   treatment:
+    needs: gate
+    if: needs.gate.outputs.active == 'true'
     runs-on: ubuntu-latest
+    env:
+      RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
     timeout-minutes: 25       # a short run now; the old 350 backstopped a 5-hour budget
     steps:
       # Supply-chain hardening (block mode).
@@ -156,6 +173,7 @@ jobs:
             public/opinions.xml
             public/regulations.xml
             public/api/feed.json
+            public/health.txt
             public/resume.html
             public/sitemap.xml
             public/stats.html
