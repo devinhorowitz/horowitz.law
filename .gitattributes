@@ -1,7 +1,13 @@
-# Check every text file out with LF line endings on every platform. The site's ?v= asset tokens
-# and CSP hashes are sha256 of the exact committed bytes, so a CRLF checkout (git's autocrlf
-# default on Windows) makes scripts/check_site.py report stale tokens that are not stale.
+# Check every text file out with LF line endings on every platform. The site's hashed asset
+# filenames (public/a/<stem>.<sha256[:10]>.<ext>) and CSP hashes are sha256 of the exact committed
+# bytes, so a CRLF checkout (git's autocrlf default on Windows) makes scripts/check_site.py report
+# stale copies that are not stale.
 * text=auto eol=lf
+
+# The hashed portraits are binary and their copies must match byte for byte: never let a
+# text heuristic convert them.
+*.avif binary
+*.webp binary
 
 # vCards are CRLF by specification (RFC 6350) and are committed that way: store and check them
 # out byte for byte, with no line-ending conversion in either direction.

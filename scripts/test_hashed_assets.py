@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Hermetic tests for the content-hashed asset filenames, the service-worker move, and the
-_headers rule set (scripts/check_site.py items 2, 2b and 2c; scripts/render.py "Hashed asset
-copies"). No network.
+"""Hermetic tests for the content-hashed asset filenames, the no-?v= rule, the service-worker move,
+and the _headers rule set (scripts/check_site.py items 2, 2a, 2b and 2c; scripts/render.py "Hashed
+asset copies"). No network.
 
 WHY THIS EXISTS. The stylesheet and scripts used to be served at /app.js?v=<hash>, immutable for a
 year. Cloudflare Pages ignores the query string, so during a deploy an edge still holding the old
@@ -11,6 +11,13 @@ pinned /sw.js, so a worker change never reached visitors. Now each asset is serv
 byte-identical copy at /a/<stem>.<sha256[:10]>.<ext>; a name the old deployment lacks is a 404,
 which Pages serves no-store, so the race costs one uncached miss instead of a year. Only /a/* is
 immutable, and the worker lives at /service-worker.js.
+
+The home page's portraits followed (December 2026). They were /devin-dark.webp?v=<hash> and friends
+under a 30-day /*.webp rule, which had the same exposure: a deploy does not evict an edge entry, and
+Pages ignores the query, so a tokened image could stay pinned to old bytes for a month. They are now
+hashed copies under /a/ too (binary, so the copy must be byte-for-byte), referenced from src and
+srcset; the image extension rules are gone (/*.webp would double Cache-Control on the /a/ copies);
+and no ?v= query may remain in any page, so a token cannot creep back.
 
 Every guard here fails silently in production if it regresses -- a stale copy is served forever, a
 leftover ?v= reference reopens the race, an overlapping header rule duplicates Cache-Control, a
@@ -49,7 +56,7 @@ def run_checks(*fns, fix=False):
     errors = []
     with contextlib.redirect_stdout(io.StringIO()):
         for fn in fns:
-            if fn is check_site.check_headers:
+            if fn in (check_site.check_headers, check_site.check_query_tokens):
                 fn(errors)
             else:
                 fn(errors, fix=fix)
@@ -96,24 +103,55 @@ def current(name, web):
 # ---------------------------------------------------------------- the committed tree
 
 
+PORTRAITS = ["devin-dark.avif", "devin-dark.webp", "devin-light.avif", "devin-light.webp"]
+
+
 def test_committed_tree():
-    print("the committed tree satisfies every hashed-asset, worker and _headers rule")
-    errors = run_checks(check_site.check_assets, check_site.check_service_worker,
-                        check_site.check_headers)
+    print("the committed tree satisfies every hashed-asset, no-?v=, worker and _headers rule")
+    errors = run_checks(check_site.check_assets, check_site.check_query_tokens,
+                        check_site.check_service_worker, check_site.check_headers)
     check("no errors on the committed tree", not errors, errors[:3])
-    adir = os.path.join(REPO, "public", "a")
-    want = sorted(current(a, os.path.join(REPO, "public")) for a in check_site.ASSETS)
+    web = os.path.join(REPO, "public")
+    adir = os.path.join(web, "a")
+    want = sorted(current(a, web) for a in check_site.ASSETS)
     check("public/a holds exactly one current copy per asset", sorted(os.listdir(adir)) == want,
           sorted(os.listdir(adir)))
-    pages = glob.glob(os.path.join(REPO, "public", "**", "*.html"), recursive=True)
+    pages = glob.glob(os.path.join(web, "**", "*.html"), recursive=True)
     leftover = [p for p in pages
                 if any("/%s?v=" % a in open(p, encoding="utf-8").read() for a in check_site.ASSETS)]
     check("no page carries a ?v= reference to a hashed asset", not leftover, leftover[:3])
+    tokened = [os.path.relpath(p, web) for p in pages
+               if "?v=" in open(p, encoding="utf-8").read()
+               and not os.path.relpath(p, web).replace(os.sep, "/").startswith(check_site.FOREIGN_DIRS)]
+    check("no page outside ga-alert-coverage/ carries a ?v= token at all", not tokened, tokened[:3])
     check("render and check_site agree on the asset set and hash length",
           set(render._ASSETS) == set(check_site.ASSETS) and render.HASH_LEN == check_site.HASH_LEN,
           (render._ASSETS, check_site.ASSETS))
+    check("the four portraits are hashed assets in both",
+          set(PORTRAITS) <= set(check_site.ASSETS) and set(PORTRAITS) <= set(render._ASSETS))
     check("public/a is a render output, so every render-committing workflow stages it",
           "public/a" in render.OUTPUT_PATHS)
+
+    index = open(os.path.join(web, "index.html"), encoding="utf-8").read()
+    dark_avif, dark_webp = current("devin-dark.avif", web), current("devin-dark.webp", web)
+    light_avif, light_webp = current("devin-light.avif", web), current("devin-light.webp", web)
+    check("index.html loads each portrait from its hashed copy, in srcset and in src",
+          'srcset="/a/%s"' % dark_avif in index and 'src="/a/%s"' % dark_webp in index
+          and 'srcset="/a/%s"' % light_avif in index and 'src="/a/%s"' % light_webp in index)
+    check("index.html's favicons are bare, like every other page's",
+          'href="/favicon.svg"' in index and 'href="/favicon-32.png"' in index)
+    check("the JSON-LD image keeps its stable absolute URL, whose source is still served",
+          '"image": "https://horowitz.law/devin-dark.webp"' in index
+          and os.path.isfile(os.path.join(web, "devin-dark.webp")))
+
+    rules = check_site.parse_headers(open(os.path.join(web, "_headers"), encoding="utf-8").read())
+    image_rules = [pat for pat, _h in rules
+                   if pat.endswith((".webp", ".avif", ".jpg", ".jpeg", ".png", ".svg", ".gif"))]
+    check("_headers carries no image extension rule (untokenized images revalidate)",
+          not image_rules, image_rules)
+    check("_headers still has exactly the one immutable rule, on /a/*",
+          [pat for pat, h in rules if any("immutable" in v for n, v in h if n == "cache-control")]
+          == ["/a/*"])
 
 
 # ---------------------------------------------------------------- check_site: the copies
@@ -198,6 +236,131 @@ def test_source_edit_round_trip():
         check("no page still points at the old name", not stale, stale[:3])
 
 
+# ---------------------------------------------------------------- check_site: the portraits
+
+
+def test_image_copies():
+    print("check_site: the portraits are hashed like the scripts, and copied byte for byte")
+    with TempWeb() as t:
+        dark = current("devin-dark.webp", t.web)
+        light = current("devin-light.avif", t.web)
+
+        os.remove(t.path("a/" + light))
+        errors = run_checks(check_site.check_assets)
+        check("a missing image copy fails", has(errors, "a/" + light, "is missing"), errors)
+
+        src = t.read("devin-dark.webp", "rb")
+        t.write("a/" + dark, src[:-1] + bytes([src[-1] ^ 1]))
+        errors = run_checks(check_site.check_assets)
+        check("an image copy one bit off its source fails", has(errors, "a/" + dark, "differs"), errors)
+
+        # A binary edit full of the bytes a text-mode copy would mangle (CR, LF, NUL, high bytes).
+        t.write("devin-dark.webp", src + b"\r\n\x00\xff\r\x1a\n")
+        new = current("devin-dark.webp", t.web)
+        errors = run_checks(check_site.check_assets)
+        check("editing an image makes its old name stale and its new copy missing",
+              has(errors, "a/" + new, "is missing") and has(errors, "a/" + dark, "not the current copy")
+              and has(errors, "index.html", "/a/" + dark, "stale"), errors)
+        run_checks(check_site.check_assets, fix=True)
+        check("--fix leaves nothing to report", not run_checks(check_site.check_assets))
+        check("--fix copied the binary source byte for byte",
+              t.read("a/" + new, "rb") == src + b"\r\n\x00\xff\r\x1a\n"
+              and t.read("a/" + light, "rb") == t.read("devin-light.avif", "rb"))
+        check("--fix removed the old image copy", not os.path.exists(t.path("a/" + dark)))
+        check("--fix pointed index.html's img src at the new copy",
+              'src="/a/%s"' % new in t.read("index.html") and dark not in t.read("index.html"))
+
+
+def test_srcset_references():
+    print("check_site: srcset references, with and without descriptors")
+    with TempWeb() as t:
+        web = t.web
+        dark_avif, light_avif = current("devin-dark.avif", web), current("devin-light.avif", web)
+        index = t.read("index.html")
+
+        t.write("index.html", index.replace('srcset="/a/%s"' % dark_avif,
+                                            'srcset="/devin-dark.avif?v=1d2ca75028"'))
+        errors = run_checks(check_site.check_assets)
+        check("a ?v= token in a single-URL srcset fails",
+              has(errors, "index.html", "/devin-dark.avif?v=1d2ca75028", "?v= reference",
+                  "/a/" + dark_avif), errors)
+
+        t.write("index.html", index.replace('srcset="/a/%s"' % light_avif, 'srcset="/devin-light.avif"'))
+        errors = run_checks(check_site.check_assets)
+        check("a bare srcset URL fails", has(errors, "index.html", "/devin-light.avif", "referenced directly"),
+              errors)
+
+        t.write("index.html", index.replace('srcset="/a/%s"' % light_avif,
+                                            'srcset="/a/devin-light.0123456789.avif"'))
+        errors = run_checks(check_site.check_assets)
+        check("a stale hashed srcset URL fails",
+              has(errors, "index.html", "/a/devin-light.0123456789.avif", "stale"), errors)
+
+        multi = ('srcset="/devin-dark.avif?v=old 1x, /a/devin-light.0123456789.avif 2x"\n'
+                 'srcset="/a/%s 1x,/devin-light.avif?v=9 2x"\n'
+                 'srcset="/devin-dark.avif,x 1x"\n' % dark_avif)
+        t.write("index.html", index.replace("</body>", "<!--\n%s-->\n</body>" % multi))
+        errors = run_checks(check_site.check_assets)
+        check("each candidate of a srcset with descriptors is checked",
+              has(errors, "/devin-dark.avif?v=old", "?v= reference")
+              and has(errors, "/a/devin-light.0123456789.avif", "stale")
+              and has(errors, "/devin-light.avif?v=9", "?v= reference"), errors)
+        check("a candidate URL that merely starts like an asset (/devin-dark.avif,x) is not one",
+              not has(errors, "/devin-dark.avif,x"), errors)
+        run_checks(check_site.check_assets, fix=True)
+        fixed = t.read("index.html")
+        check("--fix rewrites each URL and keeps the descriptors and separators exactly",
+              'srcset="/a/%s 1x, /a/%s 2x"' % (dark_avif, light_avif) in fixed
+              and 'srcset="/a/%s 1x,/a/%s 2x"' % (dark_avif, light_avif) in fixed
+              and 'srcset="/devin-dark.avif,x 1x"' in fixed, fixed[-600:])
+        check("and the result passes", not run_checks(check_site.check_assets))
+
+
+def test_query_token_rule():
+    print("check_site: no ?v= query on a same-origin URL in any page (item 2a)")
+    with TempWeb() as t:
+        check("the committed pages pass", not run_checks(check_site.check_query_tokens))
+        index = t.read("index.html")
+        line = index[:index.index('href="/favicon.svg"')].count("\n") + 1
+        t.write("index.html", index.replace('href="/favicon.svg"', 'href="/favicon.svg?v=2026-06-05"'))
+        errors = run_checks(check_site.check_query_tokens)
+        check("a favicon token creeping back fails, by file and line, with the reason",
+              has(errors, "index.html:%d:" % line, "/favicon.svg?v=2026-06-05", "carries a ?v= query",
+                  "Pages ignores the query string"), errors)
+
+        t.write("index.html", index)
+        resume = t.read("resume.html")
+        extra = ('<img src="/og-card.jpg?v=3">\n'
+                 '<meta property="og:image" content="https://horowitz.law/og-card.jpg?v=2">\n'
+                 '<link rel="preload" href="//www.horowitz.law/icon-192.png?v=4">\n'
+                 '<img src="icon-512.png?v=5">\n'
+                 '<style>.x{background:url(/apple-touch-icon.png?v=6)}</style>\n'
+                 '<a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">argument video</a>\n'
+                 '<a href="//youtu.be/x?v=7">short link</a>\n')
+        t.write("resume.html", resume.replace("</body>", extra + "</body>"))
+        errors = run_checks(check_site.check_query_tokens)
+        for token in ("/og-card.jpg?v=3", "https://horowitz.law/og-card.jpg?v=2",
+                      "//www.horowitz.law/icon-192.png?v=4", "icon-512.png?v=5",
+                      "/apple-touch-icon.png?v=6"):
+            check("a same-origin token fails: %s" % token, has(errors, "resume.html:", token), errors)
+        check("another site's ?v= (a linked video) is not ours to version",
+              not has(errors, "youtube") and not has(errors, "youtu.be"), errors)
+        check("exactly the five same-origin tokens are reported", len(errors) == 5, errors)
+
+        t.write("resume.html", resume)
+        t.write("ga-alert-coverage/index.html",
+                t.read("ga-alert-coverage/index.html") + '<img src="/x.png?v=1">\n')
+        check("ga-alert-coverage/ (a separate page with its own coverage.js?v=) is exempt",
+              "?v=" in t.read("ga-alert-coverage/index.html")
+              and not run_checks(check_site.check_query_tokens))
+
+        dark_webp = current("devin-dark.webp", t.web)
+        t.write("index.html", index.replace('src="/a/%s"' % dark_webp, 'src="/devin-dark.webp?v=1"'))
+        check("a ?v= on a hashed asset is left to check_assets, which names the exact fix",
+              not run_checks(check_site.check_query_tokens)
+              and has(run_checks(check_site.check_assets), "/devin-dark.webp?v=1", "/a/" + dark_webp))
+
+
 # ---------------------------------------------------------------- check_site: the worker
 
 
@@ -250,14 +413,23 @@ GOOD = """/*
 
 /fonts/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-/*.png
-  Cache-Control: public, max-age=2592000
 /status.json
   Cache-Control: no-cache
 """
 PATHS = ["/", "/opinions", "/app.js", "/base.css", "/service-worker.js", "/sw.js",
          "/a/app.0123456789.js", "/a/base.0123456789.css", "/fonts/x.woff2", "/icon-192.png",
-         "/status.json"]
+         "/status.json", "/devin-dark.webp", "/a/devin-dark.0123456789.webp",
+         "/a/devin-light.0123456789.avif", "/og-card.jpg"]
+# The image rules _headers carried until December 2026, verbatim.
+OLD_IMAGE_RULES = """
+# Images: 30 days (matches current live behavior).
+/*.webp
+  Cache-Control: public, max-age=2592000
+/*.jpg
+  Cache-Control: public, max-age=2592000
+/*.png
+  Cache-Control: public, max-age=2592000
+"""
 
 
 def test_headers_rules():
@@ -282,6 +454,15 @@ def test_headers_rules():
     check("any second rule matching /a/ that sets Cache-Control is an overlap",
           has(probs, "/a/app.0123456789.js", "/a/*.js", "duplicate"), probs)
 
+    probs = check_site.headers_problems(GOOD + OLD_IMAGE_RULES, PATHS)
+    check("the old 30-day /*.webp rule fails as an overlap on the hashed portrait copies",
+          has(probs, "/a/devin-dark.0123456789.webp", "/a/*", "/*.webp", "cache-control", "drop that rule"),
+          probs)
+    check("and only there: the untokenized images it also matched raise no overlap",
+          not has(probs, "/devin-dark.webp ") and not has(probs, "/og-card.jpg"), probs)
+    probs = check_site.headers_problems(GOOD + "/*.avif\n  Cache-Control: public, max-age=60\n", PATHS)
+    check("so would any /*.avif rule", has(probs, "/a/devin-light.0123456789.avif", "/*.avif"), probs)
+
     probs = check_site.headers_problems(GOOD + "/*\n  X-Frame-Options: SAMEORIGIN\n", PATHS)
     check("overlap is caught for any header, not only Cache-Control",
           has(probs, "x-frame-options", "duplicate"), probs)
@@ -298,6 +479,13 @@ def test_headers_rules():
     bad = GOOD + "/service-worker.js\n  Cache-Control: public, max-age=3600\n"
     check("any other worker Cache-Control fails",
           has(check_site.headers_problems(bad, PATHS), "/service-worker.js", "no-cache"))
+
+    with TempWeb() as t:
+        t.write("_headers", t.read("_headers") + OLD_IMAGE_RULES)
+        errors = run_checks(check_site.check_headers)
+        check("check_headers on the real tree catches reinstated image rules, on every image asset",
+              all(has(errors, "/a/%s." % os.path.splitext(a)[0], "/*.webp")
+                  for a in check_site.ASSETS if a.endswith(".webp")), errors)
 
     rx = check_site._pattern_re
     check("a splat matches across segments", bool(rx("/a/*").match("/a/x/y.js")))
@@ -334,6 +522,55 @@ def test_render_stamp():
     check("stamping is idempotent", render._stamp_assets(out) == out)
     check("the service worker is never hashed",
           "service-worker.js" not in render._ASSETS and "sw.js" not in render._ASSETS)
+
+
+# srcset values whose URLs render and check_site must read alike: one URL, descriptors with and
+# without a space after the comma, a URL that contains a comma, parenthesized descriptors, line
+# breaks, and trailing commas.
+SRCSETS = ["/devin-dark.avif?v=1d2ca75028", "/devin-dark.avif 1x, /devin-light.avif 2x",
+           "/devin-dark.avif 1x,/devin-light.avif?v=9 2x", "/devin-dark.avif,x 1x",
+           "/devin-dark.avif, /devin-light.avif", " /devin-dark.avif  ,  /devin-light.avif 640w ",
+           "/devin-dark.avif 1x (a, b), /devin-light.avif 2x", "", ",",
+           "\n  /devin-dark.avif 1x,\n  /devin-light.avif 2x\n", "/devin-dark.avif,,"]
+
+
+def test_render_stamp_srcset():
+    print("render: src and srcset references to the portraits are rewritten, descriptors kept")
+    cur = {a: "/a/" + render.hashed_name(a, render._asset_hash(a)) for a in PORTRAITS}
+    dark_avif, dark_webp = cur["devin-dark.avif"], cur["devin-dark.webp"]
+    light_avif, light_webp = cur["devin-light.avif"], cur["devin-light.webp"]
+    doc = ('<source srcset="/devin-dark.avif?v=1d2ca75028" type="image/avif">\n'
+           '<img src="/devin-dark.webp?v=713262b3ad" alt="">\n'
+           '<source srcset="/devin-dark.avif 1x, /a/devin-light.0000000000.avif 2x">\n'
+           '<source srcset="/devin-dark.avif 1x,/devin-light.avif?v=9 2x">\n'
+           '<link rel="preload" as="image" imagesrcset="/devin-light.webp 1x">\n'
+           '<img src="/devin-light.webp">\n'
+           '"image": "https://horowitz.law/devin-dark.webp",\n'
+           '<meta property="og:image" content="/devin-dark.webp">\n'
+           '<source srcset="/devin-dark.avif,x 1x">\n'
+           '<img src="/devin-dark.webpx"><img data-x="/devin-dark.avif">\n')
+    out = render._stamp_assets(doc)
+    want = ('<source srcset="%s" type="image/avif">\n'
+            '<img src="%s" alt="">\n'
+            '<source srcset="%s 1x, %s 2x">\n'
+            '<source srcset="%s 1x,%s 2x">\n'
+            '<link rel="preload" as="image" imagesrcset="%s 1x">\n'
+            '<img src="%s">\n'
+            '"image": "https://horowitz.law/devin-dark.webp",\n'
+            '<meta property="og:image" content="/devin-dark.webp">\n'
+            '<source srcset="/devin-dark.avif,x 1x">\n'
+            '<img src="/devin-dark.webpx"><img data-x="/devin-dark.avif">\n'
+            % (dark_avif, dark_webp, dark_avif, light_avif, dark_avif, light_avif, light_webp,
+               light_webp))
+    check("single-URL and descriptor srcsets, src and imagesrcset all move to the hashed copies; "
+          "the JSON-LD URL, a content= value, a comma-joined URL and lookalikes are untouched",
+          out == want, out)
+    check("stamping a srcset is idempotent", render._stamp_assets(out) == out)
+    for v in SRCSETS:
+        d = 'srcset="%s"' % v
+        check("render and check_site split srcset %r into the same URLs" % v,
+              list(render._attr_url_spans(d)) == list(check_site._attr_url_spans(d)),
+              (list(render._attr_url_spans(d)), list(check_site._attr_url_spans(d))))
 
 
 def _temp_repo(d):
@@ -404,11 +641,27 @@ def test_render_idempotent_with_copies():
         _render(d)
         check("and the next render is byte-identical again", _snapshot(d) == second)
 
+        # A portrait swap: a binary edit, so the copy must survive CR, LF and NUL byte for byte.
+        old = current("devin-light.webp", web)
+        with open(os.path.join(web, "devin-light.webp"), "ab") as f:
+            f.write(b"\r\n\x00\xff\r")
+        new = current("devin-light.webp", web)
+        rc, log = _render(d)
+        index = open(os.path.join(web, "index.html"), encoding="utf-8").read()
+        check("after an image edit render writes the new copy byte for byte and prunes the old one",
+              rc == 0 and open(os.path.join(adir, new), "rb").read()
+              == open(os.path.join(web, "devin-light.webp"), "rb").read()
+              and not os.path.exists(os.path.join(adir, old)), sorted(os.listdir(adir)))
+        check("and index.html's img src now names it", 'src="/a/%s"' % new in index and old not in index)
+        third = _snapshot(d)
+        _render(d)
+        check("and the next render is byte-identical again", _snapshot(d) == third)
+
         prev = check_site.WEB
         check_site.WEB = web
         try:
-            errors = run_checks(check_site.check_assets, check_site.check_service_worker,
-                                check_site.check_headers)
+            errors = run_checks(check_site.check_assets, check_site.check_query_tokens,
+                                check_site.check_service_worker, check_site.check_headers)
         finally:
             check_site.WEB = prev
         check("check_site accepts what render wrote", not errors, errors[:3])
@@ -418,9 +671,13 @@ def main():
     test_committed_tree()
     test_copy_rules()
     test_source_edit_round_trip()
+    test_image_copies()
+    test_srcset_references()
+    test_query_token_rule()
     test_service_worker_rules()
     test_headers_rules()
     test_render_stamp()
+    test_render_stamp_srcset()
     test_render_idempotent_with_copies()
     if FAILS:
         print("\nFAILED: %s" % ", ".join(FAILS))

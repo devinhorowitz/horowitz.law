@@ -109,6 +109,22 @@ test("a hashed /a/ asset is cache-first: the second load never touches the netwo
   assert.deepEqual(w.net, [ORIGIN + a]);
 });
 
+test("a hashed portrait under /a/ is cache-first too: the branch keys on the path, not the type", async () => {
+  const w = makeWorker();
+  for (const a of ["/a/devin-dark.0123456789.webp", "/a/devin-light.0123456789.avif"]) {
+    await w.get(a, { destination: "image" });
+    assert.equal(await (await w.get(a, { destination: "image" })).text(), "net:" + ORIGIN + a);
+  }
+  assert.equal(w.net.length, 2, "each copy fetched once, then served from cache");
+});
+
+test("an unhashed image (an icon, og-card.jpg, a portrait's source) stays network-first", async () => {
+  const w = makeWorker();
+  await w.get("/icon-192.png", { destination: "image" });
+  await w.get("/icon-192.png", { destination: "image" });
+  assert.equal(w.net.length, 2);
+});
+
 test("a hashed asset that 404s (a deploy race) is never cached", async () => {
   const w = makeWorker();
   const a = "/a/base.0123456789.css";
