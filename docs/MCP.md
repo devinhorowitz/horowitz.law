@@ -114,7 +114,7 @@ The accepted cost is a Cloudflare build per scan, roughly 5/day. CI is untouched
 
 ## Use the apex host, not the `pages.dev` alias
 
-`functions/_middleware.js` 301s `horowitz-law.pages.dev` onto the apex, preserving path and query.
+`functions/_middleware.js` 301s `horowitz-law.pages.dev` onto the apex, preserving path and query, on the routes `public/_routes.json` sends to Functions (`/mcp` and `/api/subscribe`).
 That is right for the human site, but a 301 is where many HTTP clients turn a `POST` into a `GET`,
 and this endpoint is POST-only. Point clients at **`https://horowitz.law/mcp`**. Hashed preview
 deployments (`<hash>.horowitz-law.pages.dev`) are not redirected, so they work for review as-is.

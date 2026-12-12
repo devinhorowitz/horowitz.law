@@ -5,11 +5,13 @@
 // ONLY the exact production hostname so hashed preview deployments
 // (<hash>.horowitz-law.pages.dev) keep working for review.
 //
-// Tradeoff, stated plainly: a root middleware means every request on every
-// host becomes a Functions invocation (previously only /api/* did). At this
-// site's traffic that is negligible against the free tier's daily allowance,
-// and the apex path is a single hostname comparison before next(); remove
-// this file to return to pure static serving and rely on rel=canonical.
+// Scope: public/_routes.json limits Functions to /api/subscribe and /mcp, so this
+// middleware now runs only on those routes. It used to run on every request on
+// every host, which made each page, image, font and script fetch a billed
+// Functions invocation and pushed the account past the free plan's 100,000
+// requests a day. Static pages on the pages.dev alias are no longer redirected;
+// _headers marks that host noindex and every page carries rel=canonical. Adding
+// a route to _routes.json brings this middleware back in front of it.
 export async function onRequest(context) {
   const url = new URL(context.request.url);
   if (url.hostname === "horowitz-law.pages.dev") {

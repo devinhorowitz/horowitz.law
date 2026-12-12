@@ -68,3 +68,12 @@
 # the indicator reflects the latest run rather than an edge- or browser-cached copy.
 /status.json
   Cache-Control: no-cache
+
+# The production pages.dev alias duplicates the apex. functions/_middleware.js used to 301 it, but
+# that root middleware made EVERY request on the site a billed Functions invocation, which is what
+# kept passing the free plan's 100,000-a-day cap. public/_routes.json now runs Functions only on
+# /api/subscribe and /mcp, so static pages on the alias are no longer redirected; this header keeps
+# them out of search results instead (pages carry rel=canonical to the apex as well). Hashed preview
+# deployments already get noindex from Pages by default.
+https://horowitz-law.pages.dev/*
+  X-Robots-Tag: noindex
