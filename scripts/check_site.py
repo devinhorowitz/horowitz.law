@@ -527,7 +527,7 @@ def _served_paths():
     config files), both worker URLs, and a synthetic hashed name per asset so the /a/ rule is
     exercised even where no copy exists yet."""
     paths = {"/" + SW, "/" + SW_LEGACY}
-    paths.update("/" + p for p in _web_files() if p not in ("_headers", "_redirects"))
+    paths.update("/" + p for p in _web_files() if p not in ("_headers", "_redirects", "_routes.json"))
     adir = os.path.join(WEB, ASSET_DIR)
     if os.path.isdir(adir):
         paths.update("/%s/%s" % (ASSET_DIR, f) for f in os.listdir(adir))

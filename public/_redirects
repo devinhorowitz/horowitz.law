@@ -3,7 +3,9 @@
 # Note: Pages `_redirects` sources are path-based; a host-based rule for the
 # *.pages.dev origin is not supported here (an earlier revision of this file
 # carried one, which deployed but was inert). The pages.dev -> apex 301 lives
-# in functions/_middleware.js instead.
+# in functions/_middleware.js instead, and since public/_routes.json limits
+# Functions to /api/subscribe and /mcp it covers only those routes; _headers
+# marks the alias noindex for everything else.
 
 # Optional short alias for the contact vCard. Not required by the current QR
 # code (it encodes the canonical /devin-horowitz.vcf); useful only if a
