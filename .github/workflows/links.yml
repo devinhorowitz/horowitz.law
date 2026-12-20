@@ -190,7 +190,7 @@ jobs:
           echo "number=$num" >> "$GITHUB_OUTPUT"
       - name: Open or update the broken-links issue
         if: steps.confirm.outputs.confirmed != '0'
-        uses: peter-evans/create-issue-from-file@fca9117c27cdc29c6c4db3b86c48e4115a786710 # v6.0.0
+        uses: peter-evans/create-issue-from-file@317443de07254248210a7c9e4ecd6633ed4822fa # v6.1.0
         with:
           title: Link checker found broken links
           content-filepath: ./link_body.md
