@@ -272,8 +272,8 @@ Automatic, on a schedule:
 | links | Mondays | link-rot check, gentle on CourtListener |
 
 On a push or pull request made by a person (ci only when it touches its watched paths:
-`scripts/`, `.github/workflows/`, `public/`, `opinions.json`, `functions/`; ruff on every pull
-request and on pushes that touch `scripts/`):
+`scripts/`, `.github/workflows/`, `public/`, `opinions.json`, `functions/`, `requirements*.txt`,
+`.python-version`; ruff on every pull request and on pushes that touch `scripts/`):
 
 | Workflow | What it does |
 | --- | --- |
@@ -285,9 +285,9 @@ The workflows' own commits do **not** trigger these. A push made with the defaul
 auto-publishes straight to `main` are not CI-validated at push time, whatever the commit
 message says; CI next runs on the following human push that touches its paths. PRs the
 workflows open with that token get no CI run to gate on either (automerge recomputes the
-render-sync check itself for this reason). Dependabot PRs do trigger workflows, but a
-dependency-only PR (`requirements*.txt`) falls outside ci's path filter, so ci does not run
-on it.
+render-sync check itself for this reason). Dependabot PRs do trigger workflows, and ci's path
+filter includes `requirements*.txt`, so a Python dependency bump gets the smoke job, including
+`test_pypdf_real.py`, which parses a small real PDF with the new pypdf.
 
 Wired to fire when a monitor opens a tracking issue, but in practice never runs:
 
@@ -408,40 +408,93 @@ It is never a repo Variable: the value that runs is the value in review.
 
 ### How to resume (in this order)
 
-1. **Restore credit, with a spend limit** (a Console workspace for this key with a monthly limit).
-   Check the other keys while you are there: CourtListener and LegiScan were working in December
-   2026; Resend and `MODEL_WATCH_TOKEN` had not been exercised.
-2. **Run model-watch's free check and decide the upgrades** before anything paid runs: dispatch
-   model-watch without the box and read the run summary. A retired pin breaks the first paid call.
-   In December 2026 the pins were opus-5, sonnet-5 and haiku-4-5 (`scripts/update.py`), with
-   opus-5-5, sonnet-5-5 and haiku-5-5 available, and the verdict issue (#356) recorded a summarize
-   regression for opus-5-5. To judge a candidate on the golden set, dispatch with `run_while_dormant`.
-3. **Run maintain with `run_while_dormant`**: the golden set, the court-registry check and the
-   feed-shape canary.
-4. **Backfill the gap BEFORE turning the funnel back on.** Each CourtListener court feed holds only
+1. **Restore credit, with a spend limit.** Put this key in its own Console workspace with a monthly
+   spend limit, so a runaway eval or backfill cannot drain the balance: about $150 for the catch-up
+   month, then about $75 a month as the code stood in December 2026, or about $40 once maintain's
+   golden check is memoized (docs/PIPELINE.md, "Cost"). Check the other keys while you are there.
+   CourtListener is on its free tier (5 requests a minute, 50 an hour, 125 a day, no membership) and
+   refuses anonymous REST requests, so the `COURTLISTENER_TOKEN` secret must be set; if the workflows
+   still read the `CL_PER_*` repository Variables, set them to 5/50/125 or delete them, or the pacer
+   aims above the real limits and runs into 429s. LegiScan was working in December 2026; Resend and
+   `MODEL_WATCH_TOKEN` had not been exercised.
+2. **Run model-watch's free check first**: dispatch model-watch without the box and read the run
+   summary. It spends no credit, and it lists the newer models and any pin the API no longer serves
+   (a retired pin breaks the first paid call). In December 2026 the pins were opus-5, sonnet-5 and
+   haiku-4-5 (`scripts/update.py`), and the check listed opus-5-6, sonnet-5-6 and haiku-5-5
+   (fable-5-2 is reported, never proposed). The verdict issue (#356) covers only opus-5-5 (a
+   summarize regression at matched effort) and sonnet-5-5 (a pass), so every candidate is unjudged.
+   haiku-4-5 is the pin at risk: it is past its "not sooner than" date and can retire on 60 days'
+   notice.
+3. **Judge the candidates on the golden set only once the requests are ready for them**: dispatch
+   model-watch with `run_while_dormant` after `update.EFFORT_DOCUMENTED` lists every candidate and
+   the Haiku requests' `max_tokens` leave room for thinking. Before that, a candidate the table does
+   not cover can run at its default effort (`medium` on the newest Opus, Sonnet and Haiku) against
+   an incumbent at `high`, and Haiku 5.5's thinking fills a 256-token screen, so the eval is paid
+   for and comes back unmatched or inconclusive. Budget about $7-10 once ready, $10-20 if run
+   before. Opus 5.6 needs 30-day data retention: an organization under zero data retention gets a
+   400. The verdict issue closes itself when all pins are current; otherwise close #356 by hand once
+   the new verdict is posted.
+4. **Run maintain with `run_while_dormant`** (about $1): the golden set on the current pins, the
+   court-registry check and the feed-shape canary. It also proves the CourtListener token.
+5. **Dispatch legislation with `run_while_dormant` before 2027-01-29.** It runs the statute,
+   regulations, court-rules and ethics watches. Regulations look back only 45 days, and two FMCSA
+   final rules published 2026-12-15 leave that window on 2027-01-29; FMCSA documents already past
+   it are not recovered without a one-off longer lookback. The same run starts the bill backlog
+   (step 11) and lets the stalled court-rules and ethics extractions retry.
+6. **Backfill the gap BEFORE turning the funnel back on.** Each CourtListener court feed holds only
    20 entries, so a decision that left its feed while dormant never reaches the funnel; by December
-   2026 the Court of Appeals of Georgia feed covered three days. Dispatch backfill in sweep mode with
-   `run_while_dormant`, dry run first, then for real: `date_from` two days before the funnel's
-   `last_filed` (2026-09-27), `date_to` the day before resuming, every court except `ga`, the Court
-   of Appeals split by month. Leave the Supreme Court of Georgia to the funnel, which walks it by
-   cluster id (CourtListener stamps its new opinions with a fixed wrong date, so a date window misses
-   them). The sweep is published-only, so unpublished decisions in the gap are not recovered; it
-   stamps `first_seen` with the filing date, so the digest does not flood; and it spends
-   CourtListener quota as well as credit.
-5. **Set `DORMANT = ""`** and ship it with the regenerated pages, the same two ways as pausing. Every
+   2026 the Court of Appeals of Georgia feed covered about five days. Dispatch backfill in sweep mode
+   with `run_while_dormant`: `date_from` two days before the funnel's `last_filed` (2026-09-27),
+   `date_to` the day before resuming, every court except `ga`. Leave the Supreme Court of Georgia to
+   the funnel, which walks it by cluster id (CourtListener stamps its new opinions with a fixed wrong
+   date, so a date window misses them). The sweep is published-only, so unpublished decisions in the
+   gap are not recovered; it stamps `first_seen` with the filing date, so the digest does not flood.
+   For the 2026 gap (about 3,100 published filings outside Georgia's Supreme Court) it was modeled
+   at about $55. Four things to know before paying for it:
+   - **A dry run is not free.** `DRY_RUN` only skips the write at the end (`backfill.py`); every
+     screen, triage and summarize call is still made and billed. Dry-run one narrow slice (one small
+     court, one week) to check the wiring, never the whole window.
+   - **Size each window to finish inside one dispatch.** The sweep stops at `BACKFILL_BUDGET_SEC`
+     (3,000 s) and opens its PR with what it has. A re-dispatch of the same window skips only
+     clusters already carded, so it pays again to screen and triage every earlier drop. Keep windows
+     small: a few days at a time for the Florida District Courts of Appeal (about 28 filings a day),
+     longer for the quieter courts. Per-call latency at high effort was never measured, so time the
+     first real window and size the rest from it.
+   - **Schedule the dispatches against CourtListener's 125 requests a day**, which interactive
+     research through the MCP connector shares. A throttled sweep stops and asks for a re-dispatch,
+     and a re-dispatch re-pays its drops, so keep heavy research off backfill days and run the
+     treatment catch-up after the backfill, not alongside it.
+   - **Backfilled cards skip the funnel's machine guards.** Sweep mode screens, triages and drafts
+     synchronously, with no pretriage tier, no fidelity or completeness check and no Fable review.
+     Its cards reach readers only through the backfill PR, so the review of that PR is the guard.
+7. **Regenerate `skill-authorities.json` before clearing the switch.** It is built from the skill
+   tree at `/mnt/skills/user`, which no workflow has: run `python scripts/skill_authorities.py`
+   where the tree is mounted, and commit the result. The December 2026 manifest dated from
+   2026-06-20, and `skill_alert.py` fails open on a stale one, so the resumed funnel would watch an
+   old authority list without saying so.
+8. **Set `DORMANT = ""`** and ship it with the regenerated pages, the same two ways as pausing. Every
    notice, the home-page line, `health.txt` and the MCP flag go back to the live wording
    (`scripts/test_dormant.py` holds the round trip byte for byte). The first funnel run takes the
    newest 80 candidates and moves `last_filed` up, so anything not backfilled by then falls below the
-   floor for good.
-6. **Dry-run the first digest** (digest, `dry_run` true) before its Monday run: funnel cards are
-   stamped `first_seen` = the day they land, and the digest selects by `first_seen`.
-7. **Legislation catch-up.** Bills that moved while dormant are queued (308 in December 2026), and a
-   weekly run drafts at most 40, so catching up takes about eight weeks unless you raise the cap for
-   a few runs. The court-rules and ethics pages retry on their own. Regulations look back only 45
-   days, so older FMCSA documents in the gap are not recovered without a code change.
-8. Expect the first runs to spend more than usual: model-watch's paid eval of any new candidate, the
-   weekly drop-reason audit, the backfill and the legislation catch-up. Stage them with
-   `run_while_dormant` dispatches before clearing the switch if you want to watch each one.
+   floor for good. The funnel then walks the Supreme Court of Georgia backlog by cluster id,
+   `GA_BACKLOG_PER_RUN` (8) a run: about 105 items in December 2026.
+9. **Merge the render-sync PR when the calendar forces it**, resumed or not: on or after 2027-01-01
+   for the footer year, and again between 2027-04-30 and 2027-05-30, when render renews
+   `security.txt` (it expires 2027-05-30 and is renewed in its last 30 days). automerge does not
+   merge it (above).
+10. **Dry-run the first digest** (digest, `dry_run` true) before its Monday run: funnel cards are
+    stamped `first_seen` = the day they land, and the digest selects by `first_seen`.
+11. **Legislation catch-up.** Bills that moved while dormant are queued (308 in December 2026). A
+    weekly run screens at most 60 bills (`LEGISLATION_SCREEN_MAX`) and drafts at most 40 cards
+    (`LEGISLATION_MAX`), so the screen cap binds: about six weekly runs, plus whatever the US
+    overlay adds. The General Assembly convenes 2027-01-11 and most enactments come after sine die,
+    so start by mid-February 2027 to clear the backlog before they arrive. The court-rules and
+    ethics pages retry on their own.
+12. Expect the first runs to spend more than usual: model-watch's paid evals, the backfill, the
+    legislation catch-up, the Georgia backlog and the weekly drop-reason audit. The whole catch-up
+    after the 2026 pause was modeled at about $80 (docs/PIPELINE.md, "Cost"). Stage the runs with
+    `run_while_dormant` dispatches before clearing the switch if you want to watch each one, and
+    read the Console Usage page after two weeks.
 
 ## Things worth remembering
 

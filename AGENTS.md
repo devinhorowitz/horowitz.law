@@ -83,14 +83,31 @@ Run the offline checks before handing over any deliverable:
 
 ## Landmines not covered elsewhere
 
-- `claude-opus-4-8` rejects any temperature other than 1 with HTTP 400, which the error
-  handler can mislabel as a retired model. It is a parameter error, not a retirement, and
-  there is intentionally no global temperature override: set a temperature on one model only,
-  after confirming that model accepts it. The model ids live in repository Variables with
-  fallback defaults (docs/PIPELINE.md, Tuning).
+- Claude request shapes. Every request is a raw POST built in the scripts, on
+  `anthropic-version` 2023-06-01 (`update.VERSION`). The newer models reject shapes the older ones
+  took, so keep these true whenever a pin moves:
+  - Send no `temperature`, `top_p` or `top_k`. API version 2026-10-21 rejects them with HTTP 400
+    on every model, and the newer models already reject them. None is sent today; the
+    "temperature 1" in some comments only describes the default.
+  - Always send the role's effort. On Opus 5.5 and later and Sonnet 5.6, thinking cannot be
+    turned off, and on those and Haiku 5.5 effort defaults to `medium`, not `high`. Build every
+    request through `update.with_effort` (`siteconfig.MODEL_EFFORT`), and add each new model to
+    `update.EFFORT_DOCUMENTED`, or it is sent no effort and a golden comparison runs unmatched.
+    Thinking tokens count against `max_tokens`, and `update.anthropic_json` treats a max_tokens
+    stop as a hard failure, so a small cap (a 256-token screen) truncates.
+  - Never force a tool. `tool_choice` `any` or `tool` returns 400 on Opus and Sonnet 5.5 and later
+    and on Fable 5.1 and later. Ask for JSON in the prompt, as the code does now.
+  - Thinking blocks come before the text block in `content`. Read the answer by block type
+    (`type == "text"`, as `update.anthropic_json` and `batch.collect` do), never as `content[0]`.
+
+  A parameter 400 whose message names the model and says "deprecated" can print as "Anthropic
+  MODEL problem ... may be retired"; read the HTTP body before repinning. The model ids live in
+  the code, not in repository Variables (docs/PIPELINE.md, Changing a model).
 - CourtListener feeds carry more than the published-only REST filter: `stat_Published=True`
-  drops unpublished orders and dispositions that appear in the `/feed/` output. The free-tier
-  rate limits are documented at the top of `scripts/cl_rate.py` and in docs/PIPELINE.md.
+  drops unpublished orders and dispositions that appear in the `/feed/` output. The account is
+  on the free tier: 5 requests a minute, 50 an hour, 125 a day, shared with interactive research
+  through the MCP connector, so heavy research on a backfill day starves the run.
+  `scripts/cl_rate.py` paces every call inside those windows.
 - The CourtListener MCP connector times out when a court filter (`docket__court`) is combined
   with a date range. Use single-dimension filters.
 - Cloudflare Pages has its own settings that must not change (Rocket Loader and Email Address
