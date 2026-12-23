@@ -679,10 +679,12 @@ double-advances.
 1. Add repository secrets (Settings > Secrets and variables > Actions > New repository secret):
    - `ANTHROPIC_API_KEY` (required).
    - `COURTLISTENER_TOKEN` (required). The court feeds and the storage PDFs need no token, but
-     every REST call (search, clusters, opinions) does: CourtListener answers an anonymous one with
-     HTTP 401, which the funnel reports as "CourtListener AUTHENTICATION failed" and stops on. The
-     rate limits belong to the account behind the token (`siteconfig.CL_PER_*`). Create a free
-     account at courtlistener.com and copy the token from your profile's API page.
+     the REST calls the pipeline relies on (search, clusters, opinions, dockets) do: CourtListener
+     answers an anonymous one with HTTP 401, which the funnel reports as "CourtListener
+     AUTHENTICATION failed" and stops on. (The courts endpoint that `courts.py` reads is an
+     exception and answers anonymously.) The rate limits belong to the account behind the token
+     (`siteconfig.CL_PER_*`). Create a free account at courtlistener.com and copy the token from
+     your profile's API page.
    - `RESEND_API_KEY` (only if you send the email digest).
 2. Allow Actions to open pull requests (Settings > Actions > General > Workflow permissions):
    - Select "Read and write permissions".
