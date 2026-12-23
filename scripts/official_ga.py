@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Resolve the Supreme Court of Georgia's own opinion-PDF URL for a card, so a
-scotga card's rendered title can link to the official source (gasupreme.us) with
+scotga card's rendered title can link to the official source (gasupreme.gov) with
 CourtListener kept as the full record below, and the official RELEASE DATE of a
 Supreme Court of Georgia opinion for the funnel.
 
@@ -13,8 +13,9 @@ JavaScript challenge that a server-side fetch cannot pass, so only the Supreme
 Court is reachable from the pipeline.
 
 The court publishes a year-index page at
-  https://www.gasupreme.us/<year>-opinions/
-listing each release date as
+  https://www.gasupreme.gov/<year>-opinions/
+(on www.gasupreme.us until December 2026, when the court moved its site; the old
+host's pages and PDFs now 404) listing each release date as
 
   <p><strong>June 2, 2026</strong></p>
   <ul><li><a href="<pdf>">S26A0017. ALMOND v. THE STATE</a></li> ...
@@ -53,7 +54,7 @@ except Exception:   # imported from another directory: fall back to the built-in
     _cfg = None
 
 UA = "horowitz.law Georgia Appellate Watch (contact: via horowitz.law)"
-HOST = (getattr(_cfg, "GASUPREME_HOST", "") or "https://www.gasupreme.us").rstrip("/")
+HOST = (getattr(_cfg, "GASUPREME_HOST", "") or "https://www.gasupreme.gov").rstrip("/")
 YEAR_URL = HOST + "/%s-opinions/"
 TIMEOUT = 30
 
@@ -219,7 +220,7 @@ def decided_date(text):
 
 
 def official_url_for(card, *, html=None):
-    """Return the official gasupreme.us PDF url for a scotga card, or None.
+    """Return the official gasupreme.gov PDF url for a scotga card, or None.
 
     Matches each of the card's dockets to a PDF basename on the page for the
     card's decision year. `html` (the year page already fetched) is accepted for

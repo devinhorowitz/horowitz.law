@@ -629,7 +629,7 @@ def card_html(e, permalink_link=True):
         body = (f'        <p class="op-synopsis">{_esc(e["synopsis"])}</p>\n'
                 f'        <p class="op-why"><strong>Why it matters:</strong> {_esc(e["why"])}</p>\n')
     # Phase 5 official-link enrichment. When a card carries official_url (today,
-    # a Supreme Court of Georgia opinion resolved from gasupreme.us), the case
+    # a Supreme Court of Georgia opinion resolved from gasupreme.gov), the case
     # name links to the court's own opinion PDF -- the authoritative source -- and
     # the CourtListener link in the foot is relabeled to the full record it is
     # (citations, treatment, and docket data the court's own listing omits). A

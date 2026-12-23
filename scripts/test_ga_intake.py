@@ -2,8 +2,8 @@
 """Hermetic tests for the Supreme Court of Georgia intake (update.py GA helpers, official_ga.py).
 
 Since the 2026-06-30 release CourtListener has stamped every new Supreme Court of Georgia opinion
-date_filed 2026-06-16 (juriscraper reads the release date from a <p>; gasupreme.us moved it into an
-<h3>), so the funnel's since floor and the 20-entry court feed hid them. These pin the fix:
+date_filed 2026-06-16 (juriscraper reads the release date from a <p>; the court's site moved it into
+an <h3>), so the funnel's since floor and the 20-entry court feed hid them. These pin the fix:
 
   * official_ga parses release dates from both page layouts, and the PDF's caption block;
   * the cluster-id enumeration over the search feed splits full pages and stops cleanly;
@@ -58,10 +58,10 @@ def check(name, cond, detail=""):
         FAILS.append(name)
 
 
-# A trimmed gasupreme.us /2026-opinions/ page with both layouts and the edge cases the live page has:
-# h3 dates (from 06-30), p dates (to 06-16), non-release <p><strong> lines, a multi-docket entry, a
-# PDF named for something other than the docket, an upload folder later than the release, and a
-# release line carrying a summaries link.
+# A trimmed gasupreme.gov (formerly gasupreme.us) /2026-opinions/ page with both layouts and the
+# edge cases the live page has: h3 dates (from 06-30), p dates (to 06-16), non-release
+# <p><strong> lines, a multi-docket entry, a PDF named for something other than the docket, an
+# upload folder later than the release, and a release line carrying a summaries link.
 PAGE = """
 <h3>September</h3>
 <h3><strong>September 22, 2026</strong></h3>
@@ -91,7 +91,7 @@ PAGE = """
 <ul><li><a href="/wp-content/uploads/2026/07/s26a0062.pdf">S26A0062. CLARK v. THE STATE</a><span style="color: red;">7-1-2026 Substitute opinion issued.</span></li></ul>
 <h3>January</h3>
 <p><strong>January 5, 2026&#8212;<a href="/wp-content/uploads/2026/01/Jan5Ops.pdf">SUMMARIES of NOTEWORTHY OPINIONS</a></strong></p>
-<ul><li><a href="https://www.gasupreme.us/wp-content/uploads/2026/01/s25a1000.pdf">S25A1000. EARLY v. THE STATE</a></li></ul>
+<ul><li><a href="https://www.gasupreme.gov/wp-content/uploads/2026/01/s25a1000.pdf">S25A1000. EARLY v. THE STATE</a></li></ul>
 """
 
 PAD = " The court considered the record and the briefs of the parties in full." * 20
@@ -195,7 +195,7 @@ def test_release_page():
     check("date comes from the heading, not the PDF's upload folder", by["S26A0062"]["date"] == "2026-06-02")
     check("multi-docket entry keeps every docket", by["S25G1446"]["dockets"] == ["S25G1446", "S25G1447"])
     check("absolute url, title and note", by["S16Y0723"]["url"] ==
-          "https://www.gasupreme.us/wp-content/uploads/2026/08/s16y0723_Reinstatement.pdf"
+          "https://www.gasupreme.gov/wp-content/uploads/2026/08/s16y0723_Reinstatement.pdf"
           and by["S16Y0723"]["title"] == "IN THE MATTER OF SHANINA NASHAE LANK"
           and "Reinstatement issued" in by["S16Y0723"]["note"], by["S16Y0723"])
     idx = official_ga.release_index("2026", html=PAGE)
@@ -205,7 +205,7 @@ def test_release_page():
     clear_ga_caches()
     check("official_url_for still resolves on the h3 layout",
           official_ga.official_url_for({"court": "scotga", "date": "2026-08-11", "dockets": ["S26G0149"]},
-                                       html=PAGE) == "https://www.gasupreme.us/wp-content/uploads/2026/08/s26g0149.pdf")
+                                       html=PAGE) == "https://www.gasupreme.gov/wp-content/uploads/2026/08/s26g0149.pdf")
     clear_ga_caches()
     # One fetch serves both the URL map and the release index; a transport error is not cached.
     calls = []
@@ -221,6 +221,27 @@ def test_release_page():
         official_ga._year_map("2026")
     check("retry after a transport error, then one shared fetch", len(calls) == 2 and "S26G0149" in idx2, calls)
     clear_ga_caches()
+
+
+def test_host():
+    """One host, set in siteconfig. The court moved from www.gasupreme.us to www.gasupreme.gov in
+    December 2026 and the old host's pages and PDFs 404, so a move must change siteconfig AND
+    official_ga's built-in fallback (used when siteconfig cannot be imported). The year pages link
+    their PDFs by relative href, so HOST also builds every official_url and release-entry url."""
+    check("official_ga.HOST is siteconfig.GASUPREME_HOST", official_ga.HOST == siteconfig.GASUPREME_HOST.rstrip("/"),
+          (official_ga.HOST, siteconfig.GASUPREME_HOST))
+    src = open(official_ga.__file__, encoding="utf-8").read()
+    m = re.search(r'getattr\(_cfg, "GASUPREME_HOST", ""\) or "([^"]+)"', src)
+    check("official_ga's fallback host matches siteconfig", bool(m) and m.group(1) == siteconfig.GASUPREME_HOST,
+          m and m.group(1))
+    check("the year index is <host>/<year>-opinions/",
+          official_ga.YEAR_URL % "2026" == siteconfig.GASUPREME_HOST.rstrip("/") + "/2026-opinions/", official_ga.YEAR_URL)
+    rel = official_ga.parse_releases('<h3><strong>December 17, 2026</strong></h3><ul><li>'
+                                     '<a href="/wp-content/uploads/2026/12/s26g0501.pdf">S26G0501. BR 01035, LLC v. '
+                                     'CITY OF BLUE RIDGE et al.</a></li></ul>')
+    check("a relative PDF href resolves against the configured host",
+          [e["url"] for e in rel] == [siteconfig.GASUPREME_HOST.rstrip("/") + "/wp-content/uploads/2026/12/s26g0501.pdf"],
+          rel)
 
 
 def test_pdf_caption():
@@ -486,7 +507,7 @@ def test_resolve():
         st = update._ga_resolve(r, ctx())
         check("court-feed item: docket from the PDF caption, date from the h3 release",
               st == "resolved" and r["dateFiled"] == "2026-08-11" and r["cl_dateFiled"] == "2026-06-16"
-              and r["docketNumber"] == "S26G0149" and r["_ga_date_source"] == "gasupreme.us", (st, r))
+              and r["docketNumber"] == "S26G0149" and r["_ga_date_source"] == "gasupreme.gov", (st, r))
         check("the screen sees the opinion's opening, not the NOTICE boilerplate",
               r["snippet"].startswith("In the Supreme Court of Georgia") and r.get("_text"))
 
@@ -495,7 +516,7 @@ def test_resolve():
         st = update._ga_resolve(r, c)
         check("search-feed item: caption guess confirmed by a docket query; official PDF set",
               st == "resolved" and r["dateFiled"] == "2026-08-11" and r["docketNumber"] == "S26G0155"
-              and r["pdf_url"] == "https://www.gasupreme.us/wp-content/uploads/2026/08/s26g0155.pdf"
+              and r["pdf_url"] == "https://www.gasupreme.gov/wp-content/uploads/2026/08/s26g0155.pdf"
               and c["stats"]["guessed"] == 1, (st, r))
 
         r = item(10975744)
@@ -555,8 +576,8 @@ UNIVERSE = {
 }
 TEXTS = {
     MCLAMB_PDF: opinion("S26G0149", "August 11, 2026", argued="June 17, 2026"),
-    "https://www.gasupreme.us/wp-content/uploads/2026/08/s26g0155.pdf": opinion("S26G0155", "August 11, 2026"),
-    "https://www.gasupreme.us/wp-content/uploads/2026/09/s26a0604.pdf": opinion("S26A0604", "September 22, 2026"),
+    "https://www.gasupreme.gov/wp-content/uploads/2026/08/s26g0155.pdf": opinion("S26G0155", "August 11, 2026"),
+    "https://www.gasupreme.gov/wp-content/uploads/2026/09/s26a0604.pdf": opinion("S26A0604", "September 22, 2026"),
     "https://storage.courtlistener.com/pdf/coa.pdf": "Court of Appeals opinion." + PAD,
 }
 # Text the REST fallback returns (stubbed; a cluster with no PDF the page could not match).
@@ -837,7 +858,7 @@ def test_redraft_lookup():
     its id is looked up on the search feed. A non-GA redraft id is remembered so it is not re-queried."""
     muhammad = 10975754
     uni = {muhammad: ("Muhammad v. Clayton County", "2026-06-16", "S26G0155")}
-    texts = {"https://www.gasupreme.us/wp-content/uploads/2026/08/s26g0155.pdf": opinion("S26G0155", "August 11, 2026"),
+    texts = {"https://www.gasupreme.gov/wp-content/uploads/2026/08/s26g0155.pdf": opinion("S26G0155", "August 11, 2026"),
              "https://storage.courtlistener.com/pdf/coa.pdf": "Court of Appeals opinion." + PAD}
     with scenario("ga-redraft-", uni, texts, {}, {"last_filed": "2026-09-29", "seen_clusters": [],
                                                   "ga_high_water": 10990000}, feed=[]) as tmp:
@@ -904,9 +925,9 @@ def test_court_feed_backs_up_enumeration():
 
 
 def test_main_release_index_unavailable():
-    """gasupreme.us down: one loud line, and the PDF's Decided: line still dates the card."""
+    """gasupreme.gov down: one loud line, and the PDF's Decided: line still dates the card."""
     def down(url):
-        raise OSError("gasupreme.us unreachable")
+        raise OSError("gasupreme.gov unreachable")
     uni = {10975752: UNIVERSE[10975752]}
     texts = {MCLAMB_PDF: opinion("S26G0149", "August 11, 2026"),
              "https://storage.courtlistener.com/pdf/coa.pdf": "Court of Appeals opinion." + PAD}
@@ -915,7 +936,7 @@ def test_main_release_index_unavailable():
         out = run_main(tmp, _calls(), extra=[(official_ga, "_fetch", down)])
         lines = [ln for ln in out.splitlines() if "release index unavailable" in ln]
         check("main(): unavailable release index is said once, with the reason",
-              len(lines) == 1 and "gasupreme.us unreachable" in lines[0]
+              len(lines) == 1 and "gasupreme.gov unreachable" in lines[0]
               and "dating falls back to PDF Decided: lines" in lines[0], out)
         check("...and the Decided: line still dates the card",
               _cards(tmp).get(10975752, {}).get("date") == "2026-08-11", _cards(tmp).get(10975752))
@@ -1120,6 +1141,7 @@ def test_stall_warning():
 def main():
     print("official_ga release page:")
     test_release_page()
+    test_host()
     print("opinion caption block:")
     test_pdf_caption()
     print("search feed:")

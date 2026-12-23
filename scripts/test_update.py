@@ -897,7 +897,7 @@ def test_screen_caption_rule():
 
 def test_since_floor_drop_count():
     """The since floor (last_filed - 2 days) used to drop old-dated feed items with a bare `continue`.
-    juriscraper stamps every new gasupreme.us release 2026-06-16, so the Supreme Court of Georgia's
+    juriscraper stamps every new Supreme Court of Georgia release 2026-06-16, so that court's
     intake fell under the floor for three months and nothing said so. _select_candidates now counts
     the NEVER-SEEN items the floor drops, per court. Logging only: selection must be unchanged, an
     item already carded, seen or held is not "never-seen", and a redraft id is still exempt."""
