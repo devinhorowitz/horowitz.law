@@ -27,8 +27,9 @@ This file carries the current working state; those carry the durable how-to.
 ## Where the site stands (verified 2026-12-23)
 
 **Paused since 2026-10-01.** The Anthropic Console ran out of credit on 2026-10-01, the third
-time since July (after 2026-07-26 and 2026-09-10). Until the switch below landed, every job that calls
-Claude failed on every run and reported it: 771 rejected calls and 455 bot comments by 2026-12-09.
+time since July (after 2026-07-26 and 2026-09-10). Until the switch below landed, every job that
+calls Claude failed on every run and reported it: 771 rejected calls by 2026-12-09, and several
+hundred bot comments on the failure-tracking issues.
 Since PR #381 (merged 2026-12-10), `DORMANT = "2026-10-01"` in `scripts/siteconfig.py` skips every
 paid job before it starts, and the site says it is paused: a notice on `/opinions`,
 `/legislation`, `/subscribe` and `/follow`, `/health.txt` reading `paused since 2026-10-01`, and
@@ -90,7 +91,7 @@ outside GitHub notices if every cron dies.
 automerge merges none of these: its author checks compare `github-actions[bot]` and
 `dependabot[bot]`, and `gh` reports `app/github-actions` and `app/dependabot`. Each needs a person.
 The Dependabot PRs are green on smoke and the Cloudflare preview; #391's preview built, and its CI
-has not run (a bot PR).
+has not run: each run waits for a person to approve it (a bot PR).
 
 - #395, pypdf 6.21.2 to 7.4.0. Security: it clears the 16 open high-severity pypdf alerts. Merge it
   before anything parses a court PDF again. #397 (pypdf 7.2.0) duplicates it: close it.

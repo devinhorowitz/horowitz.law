@@ -906,9 +906,10 @@ at about $0.76, re-run every day whether or not anything changed). Then come the
 legislation (about $2.50), queue (about $1.30), and under $1 between court rules, ethics,
 regulations, the weekly drop-reason audit and dep-review. Memoizing the golden check, so that it
 re-runs only when a model, a prompt, an effort or the golden set changes, plus a weekly canary, is
-the first and cheapest lever. With maintain's re-validation, the carried triage and guard work and
-the model-watch evals also going through Batches, a month comes to about $23, and to about $18
-once the newer Haiku and Opus pass the golden set.
+the first and cheapest lever, worth about $20 a month; it is in place once `maintain` reuses a
+recent golden pass instead of re-running the set. With maintain's re-validation, the carried
+triage and guard work and the model-watch evals also going through Batches, a month comes to about
+$23, and to about $18 once the newer Haiku and Opus pass the golden set.
 
 A restart after a long pause costs extra. The gap from 2026-10-01 to late December was modeled at
 about $80, most of it the backfill sweep, which triages and drafts synchronously

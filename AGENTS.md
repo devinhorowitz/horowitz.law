@@ -87,14 +87,15 @@ Run the offline checks before handing over any deliverable:
   `anthropic-version` 2023-06-01 (`update.VERSION`). The newer models reject shapes the older ones
   took, so keep these true whenever a pin moves:
   - Send no `temperature`, `top_p` or `top_k`. API version 2026-10-21 rejects them with HTTP 400
-    on every model, and the newer models already reject them. None is sent today; the
-    "temperature 1" in some comments only describes the default.
+    on every model, and the newer models already reject them (some only at a non-default value).
+    None is sent today; the "temperature 1" in some comments only describes the default.
   - Always send the role's effort. On Opus 5.5 and later and Sonnet 5.6, thinking cannot be
     turned off, and on those and Haiku 5.5 effort defaults to `medium`, not `high`. Build every
     request through `update.with_effort` (`siteconfig.MODEL_EFFORT`), and add each new model to
-    `update.EFFORT_DOCUMENTED`, or it is sent no effort and a golden comparison runs unmatched.
+    `update.EFFORT_DOCUMENTED`. A model the table does not cover gets an effort only if the Models
+    API reports one; otherwise it runs at its own default and a golden comparison runs unmatched.
     Thinking tokens count against `max_tokens`, and `update.anthropic_json` treats a max_tokens
-    stop as a hard failure, so a small cap (a 256-token screen) truncates.
+    stop as a hard failure, so a cap sized for the answer alone truncates once the model thinks.
   - Never force a tool. `tool_choice` `any` or `tool` returns 400 on Opus and Sonnet 5.5 and later
     and on Fable 5.1 and later. Ask for JSON in the prompt, as the code does now.
   - Thinking blocks come before the text block in `content`. Read the answer by block type
