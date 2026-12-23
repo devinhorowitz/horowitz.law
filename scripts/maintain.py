@@ -290,8 +290,18 @@ def revalidate(cards):
     return flags, checked, deferred, undecided
 
 
+def _batch_config_error(e):
+    """Whether a batch.BatchError is an operator-fixable failure (a rejected key, or a credit or
+    billing refusal) rather than a transient one. The same statuses and wording that
+    update.anthropic_json turns into ConfigError on the synchronous path; anything else (a
+    transport failure, a 5xx after retries, another 4xx) still defers the slice."""
+    if e.status in (401, 403):
+        return True
+    return e.status == 400 and any(s in str(e).lower() for s in ("credit", "billing", "balance"))
+
+
 def _revalidate_batch(cards):
-    """Batch variant of revalidate (MAINTAIN_BATCH=1). Same (flags, checked, deferred,
+    """Batch variant of revalidate (BATCH, on by default). Same (flags, checked, deferred,
     undecided) contract and the same rotating slice, text fetch, defer-on-rate-budget, per-guard
     labeling, and undecided rule -- only the model calls change: instead of a synchronous
     cross-check and completeness per card, it fetches all the slice's texts, submits every guard
@@ -340,6 +350,12 @@ def _revalidate_batch(cards):
               % e.batch_id)
         return flags, checked, deferred + len(picked), undecided
     except batch.BatchError as e:
+        if _batch_config_error(e):
+            # The synchronous path re-raises update.ConfigError, so a bad key or an empty balance
+            # fails the run and files the maintenance issue. Deferring it here instead would turn
+            # that into a green run, and with the batch path on by default and the golden check
+            # memoized (no model call on most days), nothing else in this job would notice.
+            raise update.ConfigError(str(e)) from e
         print("  . maintenance guard batch failed (%s); deferring the slice" % e)
         return flags, checked, deferred + len(picked), undecided
 

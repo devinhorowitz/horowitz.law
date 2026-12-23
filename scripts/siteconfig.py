@@ -212,7 +212,8 @@ MAINT_REVIEW = False
 # surfacing a flag, though one read can also clear a card a majority would have flagged; the slice
 # rotates, so every card is read again later. A batch that misses its wait budget
 # (OPINIONS_MAINT_BATCH_SEC) defers the slice to the next run; nothing is stamped clean unread.
-# Override for one run with MAINTAIN_BATCH=0 (synchronous) or MAINTAIN_BATCH=1.
+# A rejected key or an empty balance on the submit still fails the run, as on the synchronous
+# path. Override for one run with MAINTAIN_BATCH=0 (synchronous) or MAINTAIN_BATCH=1.
 MAINTAIN_BATCH = True
 
 # How many days maintenance may reuse a remembered PASS of the golden regression check before it

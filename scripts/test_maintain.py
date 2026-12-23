@@ -128,6 +128,8 @@ class BatchStub:
         self.n_requests = len(reqs)
         if self.raise_timeout:
             raise batch.BatchTimeout("bid_test", "not finished within budget")
+        if isinstance(self.raise_error, BaseException):
+            raise self.raise_error
         if self.raise_error:
             raise batch.BatchError("boom")
         out = {}
@@ -171,6 +173,35 @@ def run_batch(label, results, *, raise_timeout=False, raise_error=False, text_st
         assert sorted(flags) == sorted(exp_flags), "%s: flags %r != %r" % (label, flags, exp_flags)
     print("  ok  %-30s flags=%d checked=%d undecided=%d deferred=%d reqs=%s"
           % (label, len(flags), checked, undecided, deferred, bstub.n_requests))
+
+
+def test_batch_errors():
+    """The batch path is the default now, so it must fail the way the synchronous path does on an
+    operator-fixable error: revalidate() re-raises update.ConfigError there, which fails the run
+    and files the maintenance issue. A rejected key (401/403) or a credit/billing refusal (400)
+    on the batch submit raises ConfigError too; a transport failure, a 5xx after retries or any
+    other 4xx still defers the slice to the next run, as before."""
+    print("\nmaintain.revalidate batch errors:")
+    run_batch("batch_transport_error_defers", {}, raise_error=True,
+              exp_flags=[], exp_checked=0, exp_deferred=2, exp_fetches=2, exp_requests=4)
+    run_batch("batch_other_4xx_defers", {},
+              raise_error=batch.BatchError("maintain-batch POST -> HTTP 400: request too large", status=400),
+              exp_flags=[], exp_checked=0, exp_deferred=2)
+    config = (
+        ("credit", batch.BatchError("maintain-batch POST -> HTTP 400: {\"type\":\"error\",\"error\":"
+                                    "{\"message\":\"Your credit balance is too low\"}}", status=400)),
+        ("auth_401", batch.BatchError("maintain-batch POST -> HTTP 401: invalid x-api-key", status=401)),
+        ("auth_403", batch.BatchError("maintain-batch POST -> HTTP 403: forbidden", status=403)),
+    )
+    for label, err in config:
+        try:
+            run_batch("batch_%s_raises" % label, {}, raise_error=err)
+        except update.ConfigError as e:
+            assert str(err) in str(e), "%s: the ConfigError lost the API's message: %r" % (label, e)
+        else:
+            raise AssertionError("%s: a %s on the batch submit was deferred, not raised as a "
+                                 "ConfigError" % (label, err.status))
+        print("  ok  %-30s raises ConfigError, as the synchronous path does" % ("batch_%s" % label))
 
 
 def test_summary_reports_undecided():
@@ -810,6 +841,7 @@ def main():
     # A batch that does not finish within the budget defers the whole (already-fetched) slice.
     run_batch("batch_timeout_defers", {}, raise_timeout=True,
               exp_flags=[], exp_checked=0, exp_deferred=2, exp_fetches=2, exp_requests=4)
+    test_batch_errors()
     test_summary_reports_undecided()
 
     test_finding_marker_matches_the_workflow()
@@ -824,7 +856,7 @@ def main():
     test_batch_and_canary_live_in_the_config_file()
     test_the_workflow_commits_the_memo_and_not_the_batch_switch()
 
-    print("\nALL TESTS PASSED (18 cases + marker wiring + golden memo, canary and batch config)")
+    print("\nALL TESTS PASSED (18 cases + batch errors + marker wiring + golden memo, canary and batch config)")
     return 0
 
 

@@ -541,6 +541,7 @@ It is never a repo Variable: the value that runs is the value in review.
   one grounded attempt without the synchronous majority re-asks, so a single grounded flag stands
   where the synchronous path would have asked again (it leans toward surfacing a flag, though one
   read can also clear a card a majority would have flagged), and no unread card is stamped clean.
+  A rejected key or an empty balance on the batch submit fails the run, as the synchronous path does.
   `MAINTAIN_BATCH=0` in the environment makes a local run synchronous. The trade is
   latency: the run polls for the batch
   (usually minutes), capped by the matching `*_BATCH_SEC` budget (`diagnose`/`dep-review` 480s;
