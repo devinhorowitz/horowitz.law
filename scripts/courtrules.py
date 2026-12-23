@@ -204,7 +204,7 @@ EXTRACT_SYSTEM = (
 
 def _with_effort(role, body):
     """`body` with `role`'s effort (siteconfig.MODEL_EFFORT) attached by update.with_effort, the
-    one gate every Anthropic request goes through (no effort for Haiku or an unconfirmed model).
+    one gate every Anthropic request goes through (no effort for Haiku 4.5 or an unconfirmed model).
     Imported lazily, like _default_ai, so importing this module stays cheap."""
     import update
     return update.with_effort(role, body)

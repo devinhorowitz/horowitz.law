@@ -85,6 +85,7 @@ import treatment_core    # shared treatment-flag model
 import cl_rate           # shared CourtListener REST budget (limits, pacing, defer)
 import safeio            # crash-safe atomic writes
 import batch             # Message Batches transport (per-card classify batch when TREATMENT_BATCH is on)
+import siteconfig        # the classifier's output budget (TREATMENT_MAX_TOKENS)
 
 JSON_PATH  = update.JSON_PATH
 STATE_PATH = os.path.join(update.REPO, "treatment_state.json")
@@ -372,7 +373,8 @@ def classify_request(card, citing_name, citing_text):
     body = passage(citing_text, card.get("name", "")) or "(no text available)"
     user = ("CITED CASE (A):\n%s\n\nLATER OPINION THAT CITES IT (B) -- %s:\n%s"
             % (prop, citing_name, body))
-    return update.with_effort("treatment", {"model": MODEL, "max_tokens": 400, "system": TREATMENT_SYSTEM,
+    return update.with_effort("treatment", {"model": MODEL, "max_tokens": siteconfig.TREATMENT_MAX_TOKENS,
+                                            "system": TREATMENT_SYSTEM,
                                             "messages": [{"role": "user", "content": user}]})
 
 

@@ -256,15 +256,22 @@ SKILL_MANIFEST_MAX_AGE_DAYS = 90
 #
 # Every "high" reproduces exactly what that call ran at before this existed: it is the documented
 # API default of the model the role pins today (Opus 5, Sonnet 5, Fable 5), and sending a model its
-# default is the same as omitting it. The Haiku roles stay "": Haiku 4.5 does not accept an effort
-# parameter, so they send none, as they always have. update.with_effort also refuses to send an
-# effort to any model whose support is not confirmed (by the documented rule,
-# update.EFFORT_DOCUMENTED, or else by the Models API's capabilities), whatever this says -- so a
-# role whose model is overridden to Haiku sends nothing rather than a 400.
+# default is the same as omitting it.
 #
-# Raising a level is not free: max_tokens caps thinking plus the answer together, and several of
-# these calls run on small budgets (the legislation recall audit at 200, the screens at 256,
-# treatment at 400). Re-check max_tokens before raising any of them above "high".
+# The Haiku roles ask for "low", and on today's Haiku 4.5 that sends NOTHING, exactly as before:
+# Haiku 4.5 does not accept an effort parameter (it is a 400), and update.with_effort never sends a
+# level a model's documented ladder lacks -- update.EFFORT_DOCUMENTED lists Haiku 4.5 with no levels
+# at all (test_effort pins both halves). The level is staged for a repin to a Haiku that takes
+# effort: Haiku 5.5 thinks by default and defaults to "medium", while these are short classification
+# calls, the documented use for "low". So "low" is what that candidate is judged at in the golden
+# check and what it runs at once merged. update.with_effort likewise refuses to send an effort to
+# any model whose support is not confirmed (by the documented rule, or else by the Models API's
+# capabilities), whatever this says -- so a role whose model is overridden to Haiku 4.5 sends
+# nothing rather than a 400.
+#
+# Raising a level is not free: max_tokens caps thinking plus the answer together. The small
+# classification calls have their own budgets, sized for thinking at the level set here
+# (SCREEN_MAX_TOKENS and the two below it); re-check them before raising any of those roles.
 #
 # Not separate roles, because they are not separate requests: the redraft of a vetoed case and
 # queue_cases.py run the same summarize/triage/treatment_audit requests; maintain.py's
@@ -275,8 +282,8 @@ MODEL_EFFORT = {
     # The opinions funnel (update.py; also backfill, queue_cases, golden_check).
     "summarize":          "high",   # tier 3, the Opus card writer (and the redraft of a vetoed case)
     "triage":             "high",   # tier 2, the Sonnet full-read gate
-    "pretriage":          "",       # tier 1.5, Haiku: no effort parameter
-    "screen":             "",       # tier 1, Haiku: no effort parameter
+    "pretriage":          "low",    # tier 1.5, Haiku: sent only to a Haiku that takes effort (5.5), never 4.5
+    "screen":             "low",    # tier 1, Haiku: likewise
     # The finish-time guards, sync and batched (update.guard_request; maintain's re-validation too).
     "guard_fidelity":     "high",   # the Sonnet cross-check of the drafted holding
     "guard_completeness": "high",   # the Sonnet check for an omitted material holding
@@ -291,15 +298,38 @@ MODEL_EFFORT = {
     # The rule, ethics, legislation and regulation watches.
     "courtrules_extract": "high",   # Opus amendment extraction (courtrules.py)
     "ethics_extract":     "high",   # Opus opinion extraction (ethics.py)
-    "leg_screen":         "",       # Haiku bill screen (legislation.py): no effort parameter
+    "leg_screen":         "low",    # Haiku bill screen (legislation.py): likewise, never sent to 4.5
     "leg_recall":         "high",   # Opus recall audit of a screened-out bill
     "leg_write":          "high",   # Opus bill card writer
-    "reg_screen":         "",       # Haiku document screen (regulations.py): no effort parameter
+    "reg_screen":         "low",    # Haiku document screen (regulations.py): likewise, never sent to 4.5
     "reg_write":          "high",   # Opus regulation card writer
     # Repository maintenance (Fable).
     "diagnose":           "high",   # failed-run diagnosis (diagnose.py)
     "dep_review":         "high",   # dependency-bump review (dep_review.py)
 }
+
+# Output budgets (max_tokens) for the small classification calls: the four Haiku screens, the
+# legislation recall audit and the treatment classifier. Each answers with one short JSON object
+# (roughly 50-150 tokens), and their caps used to be sized to that answer alone: 256 for the
+# screens, 200 for the recall audit, 400 for treatment. That fits a model that writes only the
+# answer. It does not fit one that thinks first: max_tokens caps thinking and the answer TOGETHER,
+# the thinking comes first, and update.anthropic_json treats a max_tokens stop as a hard failure (it
+# never acts on half a verdict). A cap sized for the answer alone turns the call into an error, and
+# a paid golden check of such a candidate into an inconclusive one.
+#   * Haiku 5.5 runs adaptive thinking by default; Haiku 4.5 does not think unless asked.
+#   * Opus 5 and Sonnet 5, today's pins for the recall audit and treatment, already run adaptive
+#     thinking by default, and the newer Opus and Sonnet versions cannot turn it off at all.
+# So each budget leaves room for thinking at its role's MODEL_EFFORT level plus the answer: 2048 for
+# the screens (effort "low"), 4096 for the recall audit and treatment (effort "high").
+#
+# Raising them costs nothing on Haiku 4.5, or on any call that stops short of the cap: max_tokens
+# only caps the output, it does not lengthen it, and output is billed on the tokens actually
+# written. A tight cap buys only truncations (update.TRIAGE_TOKENS went 1024 -> 2048 -> 8000 that
+# way). These sit in the request bodies golden_check fingerprints, so a change here makes the next
+# golden check a fresh (paid) evaluation rather than a remembered verdict.
+SCREEN_MAX_TOKENS = 2048       # screen + pretriage (update.py), leg_screen (legislation.py), reg_screen (regulations.py)
+LEG_RECALL_MAX_TOKENS = 4096   # leg_recall (legislation.py): the Opus recall audit of a screened-out bill
+TREATMENT_MAX_TOKENS = 4096    # treatment (treatment.py): the Sonnet citing-opinion classifier
 
 # ---- Supreme Court of Georgia intake --------------------------------------
 # Since the 2026-06-30 release gasupreme.us prints each release date inside an <h3>, and
