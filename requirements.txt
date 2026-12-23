@@ -3,8 +3,10 @@
 # ANTHROPIC_API_KEY and COURTLISTENER_TOKEN (and several have contents: write), and pypdf parses
 # UNTRUSTED court PDFs -- so an unpinned `pip install --upgrade` was the one supply-chain gap in
 # an otherwise SHA-pinned, egress-blocked setup. Dependabot now proposes bumps as reviewable PRs
-# instead (.github/dependabot.yml). They are not CI-gated: ci.yml's path filter skips
-# requirements*.txt, and CI is hermetic and never parses a real PDF anyway.
+# instead (.github/dependabot.yml), and ci.yml runs on them: its path filter includes
+# requirements*.txt, so the smoke job installs the new pin, imports every script, and
+# test_pypdf_real.py parses a small real PDF with it. CI stays hermetic and never reads an actual
+# court PDF, which is why automerge holds a major bump for a person.
 #
 # On 6.x: the 5.x line is end-of-life for security fixes. pypdf parses untrusted court PDFs, and
 # several DoS advisories that only the 6.x line fixes affect all 5.x -- e.g. CVE-2026-33123

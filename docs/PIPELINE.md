@@ -568,10 +568,10 @@ citator and applied by editing `opinions.json`.
   the cases already carded and asked to flag any the new opinion treats adversely. Each flag is
   confirmed by an Opus audit before the cited card is raised to caution, whether or not the new
   opinion itself earns a place in the feed.
-- The reverse sweep (`scripts/treatment.py`, short runs every 6 hours): walks every card's citation graph on
-  CourtListener, reads each new citing passage, and judges adverse treatment. It is the thorough
-  backstop to the forward pass and reaches citers, including criminal and out-of-scope ones, that
-  the daily screen drops before triage ever sees them.
+- The reverse sweep (`scripts/treatment.py`, short resumable runs, dispatched by hand): walks
+  every card's citation graph on CourtListener, reads each new citing passage, and judges adverse
+  treatment. It is the thorough backstop to the forward pass and reaches citers, including
+  criminal and out-of-scope ones, that the daily screen drops before triage ever sees them.
 
 Both record a finding through `scripts/treatment_core.py`, so a card carries one consistent
 shape no matter which path flagged it, and a flag a human has cleared is never re-raised.
@@ -643,11 +643,13 @@ drafting skill to read its area slice at draft time.
 
 ## The workflows
 
-Thirteen workflows under `.github/workflows/`:
+The main workflows under `.github/workflows/`:
 
 - `opinions.yml` runs the funnel every four hours and opens the PR. If a content PR is already
   open, a scheduled run skips, so review is never raced.
-- `treatment.yml` runs the reverse sweep every 6 hours, in short resumable runs.
+- `treatment.yml` runs the reverse sweep in short resumable runs. Its schedule is commented out,
+  so it runs only when dispatched by hand; the file's header says what must hold before the cron
+  comes back.
 - `golden-check.yml` runs the golden set; `backfill.yml` and `queue.yml` are the historical and
   on-demand fetchers.
 - `digest.yml` and `alert.yml` send the email.
@@ -922,10 +924,29 @@ explained at the top of `scripts/cl_rate.py`; the reverse-sweep budget (includin
 
 ## Cost
 
-Modest, and the funnel keeps it that way: Haiku screens everything cheaply, Sonnet reads only the
-survivors, and Opus only ever drafts confirmed keepers, so a typical four-hour slot is a few
-opinions through the full stack, pennies on the API. The only fixed bill is the yearly .law renewal;
-the CDN, the runners, and the repository are free.
+The funnel keeps the cost of each opinion low: Haiku screens everything, Sonnet reads only the
+survivors, and Opus only drafts confirmed keepers, through the 50%-priced Batch API. The month is
+not pennies, though. Modeled in December 2026, a normal month cost about $51 on the API as the code
+stood. No token usage was ever logged, so that is a reconstruction good to about ±50%: August and
+September 2026 volumes from `opinions_pipeline_log.jsonl` (about 870 opinions screened, 74 triaged
+and 41 drafted a month), prompt sizes measured from the code, output and thinking tokens estimated,
+and list prices. The Console's Usage & Cost export is the way to calibrate it.
+
+The largest line is not the funnel but `maintain`'s daily golden check: about $23 a month (30 runs
+at about $0.76, re-run every day whether or not anything changed). Then come the funnel itself
+(about $13), maintain's synchronous re-validation (about $6), one model-watch eval (about $4),
+legislation (about $2.50), queue (about $1.30), and under $1 between court rules, ethics,
+regulations, the weekly drop-reason audit and dep-review. Memoizing the golden check, so that it
+re-runs only when a model, a prompt, an effort or the golden set changes, plus a weekly canary, is
+the first and cheapest lever, worth about $20 a month; it is in place once `maintain` reuses a
+recent golden pass instead of re-running the set. With maintain's re-validation, the carried
+triage and guard work and the model-watch evals also going through Batches, a month comes to about
+$23, and to about $18 once the newer Haiku and Opus pass the golden set.
+
+A restart after a long pause costs extra. The gap from 2026-10-01 to late December was modeled at
+about $80, most of it the backfill sweep, which triages and drafts synchronously
+(docs/MAINTENANCE.md, "How to resume"). The only fixed bill is the yearly .law renewal; the CDN,
+the runners, and the repository are free.
 
 ## Dropping the gate later
 
