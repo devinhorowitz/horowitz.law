@@ -9,17 +9,20 @@ healthy would silently swallow the one signal we have. This drives every branch 
 status.json/opinions.json files in a temp dir, with a pinned "now", so it needs no clock or disk
 state of its own.
 
-skill_manifest_check() is covered the same way (5 = stale, 0 = fresh/absent/off). Its branches are
-easy to get backwards in the direction that hurts: an ABSENT manifest must read as 0, because a
-deployment that never adopted the skill-authority watch must not get a permanent issue about a file
-it does not want -- while a manifest that is present but UNDATABLE must read as 5, because a
-freshness net that cannot read its own timestamp must never report fresh. So must one that is
-freshly dated but EMPTY (zero skills or an empty by_authority): that is what the generator wrote
-when run with no skill tree mounted, and passing it would auto-close the issue on a dead watch.
+skill_manifest_check() is covered the same way (5 = stale, 0 = fresh/absent/off, 6 = skipped while
+dormant). Its branches are easy to get backwards in the direction that hurts: an ABSENT manifest
+must read as 0, because a deployment that never adopted the skill-authority watch must not get a
+permanent issue about a file it does not want -- while a manifest that is present but UNDATABLE must
+read as 5, because a freshness net that cannot read its own timestamp must never report fresh. So
+must one that is freshly dated but EMPTY (zero skills or an empty by_authority): that is what the
+generator wrote when run with no skill tree mounted, and passing it would auto-close the issue on a
+dead watch.
 
 Run directly: `python scripts/test_heartbeat.py`.
 """
+import contextlib
 import datetime
+import io
 import json
 import os
 import sys
@@ -265,10 +268,27 @@ def main():
               run(None, [{"first_seen": stamp(1, with_time=False)}]) == 6)
         check("dormant + healthy funnel -> 6, never 0 (0 posts 'Recovered')",
               run({"scanned_at": stamp(0.1)}, [{"first_seen": stamp(2, with_time=False)}]) == 6)
-        # The skill manifest is not about the credit: same verdict dormant or not.
-        check("dormant leaves the skill-manifest check alone",
-              run_manifest({"generated_at": gen(400), "skill_count": 3,
-                            "by_authority": {"x": ["s"]}}) == 5)
+        # The skill manifest is read only by the funnel, which is paused, so its age check is
+        # skipped with the same 6: no stale-manifest comment every day about a file nothing reads.
+        # It must beat every alerting branch, and it must never be 0, which would post
+        # "Recovered" and close the issue on a manifest nobody regenerated.
+        stale = {"generated_at": gen(400), "skill_count": 3, "by_authority": {"x": ["s"]}}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = run_manifest(stale)
+        check("dormant + stale manifest -> 6, not a stale-manifest alert", code == 6, "got %r" % code)
+        check("the dormant skip says it is skipped, why, and the manifest's age",
+              "skipped while dormant since 2026-10-01" in out.getvalue()
+              and "funnel is paused" in out.getvalue() and "400 days ago" in out.getvalue(),
+              out.getvalue()[:200])
+        check("dormant + fresh manifest -> 6, never 0 (0 posts 'Recovered')",
+              run_manifest(populated(10)) == 6)
+        check("dormant + empty manifest -> 6", run_manifest(empty) == 6)
+        check("dormant + corrupt manifest -> 6", run_manifest("{not json") == 6)
+        check("dormant + absent manifest -> 6", run_manifest(None, write=False) == 6)
+        # Retiring the check is not about the credit, so the kill switch still wins.
+        check("threshold 0 still disables the check while dormant (0, not 6)",
+              run_manifest(stale, days=0.0) == 0)
         alert = []
         check("dormant: a stale keepalive still alerts (7)",
               run_keepalive(stamp(5), alert=alert) == 7)
@@ -276,6 +296,8 @@ def main():
               "only activity left" in alert[0], alert[0][:120])
     finally:
         siteconfig.DORMANT = ""
+    # And it is fully back the moment the switch is cleared: the same stale manifest alerts again.
+    check("running again: the same stale manifest -> 5", run_manifest(stale) == 5)
 
     print("keepalive marker:")
     check("fresh keepalive -> 0", run_keepalive(stamp(1)) == 0)
@@ -293,7 +315,7 @@ def main():
     if FAILS:
         print("\nFAILED: %s" % ", ".join(FAILS))
         return 1
-    print("\nALL TESTS PASSED (42 checks)")
+    print("\nALL TESTS PASSED (49 checks)")
     return 0
 
 

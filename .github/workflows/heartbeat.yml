@@ -25,7 +25,8 @@ name: opinions-heartbeat
 # instead is the keepalive: the daily marker commit (maintain.yml's ungated keepalive job) that is,
 # while dormant, the only thing stopping GitHub from disabling every cron here after 60 days. That
 # check (exit 7, its own issue, its own self-heal) runs in both modes. A healthy dormant run, with a
-# fresh keepalive, still pings the external monitor. The skill-manifest check is untouched.
+# fresh keepalive, still pings the external monitor. The skill-manifest age check is skipped too
+# (exit 6: no comment and no "Recovered"), because only the paused funnel reads that manifest.
 
 on:
   schedule:
@@ -95,7 +96,9 @@ jobs:
       # issue and its own self-heal because a stale manifest says nothing about whether the funnel
       # is alive: folding it into the check above would mislabel the issue "possible stall" and,
       # worse, suppress the healthy-run ping below, making a rotting file look like GitHub's crons
-      # had died.
+      # had died. While dormant it exits 6, which matches neither step below: only the funnel reads
+      # the manifest, the funnel is paused, and a daily stale-manifest comment would be noise. Code 0
+      # would be wrong too, since "Recovered" would close the issue on a manifest nobody regenerated.
       - name: Check the skill-authority manifest's age
         id: sm
         run: |
@@ -193,12 +196,15 @@ jobs:
         env:
           HEARTBEAT_PING_URL: ${{ secrets.HEARTBEAT_PING_URL }}
           KEEPALIVE: ${{ steps.ka.outputs.code }}
+          SKILL_MANIFEST: ${{ steps.sm.outputs.code }}
         run: |
           {
             echo "## Heartbeat: dormant"
             echo ""
             echo "The site is paused (scripts/siteconfig.py DORMANT), so the funnel stall check is off:"
             echo "no stall alert and no stall comment. Keepalive check: exit ${KEEPALIVE:-?} (0 = fresh)."
+            echo "Skill-manifest age check: exit ${SKILL_MANIFEST:-?} (6 = skipped while dormant; regenerate"
+            echo "skill-authorities.json before resuming, or the check posts on its issue again)."
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$KEEPALIVE" = "0" ] && [ -n "$HEARTBEAT_PING_URL" ]; then
             curl -fsS -m 15 "$HEARTBEAT_PING_URL" >/dev/null 2>&1 && echo "external monitor pinged" || echo "external ping skipped (host not reachable/allow-listed)"

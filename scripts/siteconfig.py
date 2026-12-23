@@ -257,7 +257,9 @@ CL_RATE_MARGIN = 0.8   # clamped to 0.05..1.0; the rest is headroom for interact
 # like a working watch while quietly watching last quarter's authorities.
 #
 # So the age is checked instead. Set to 0 to disable the check (e.g. if you stop maintaining the
-# skill tree); HEARTBEAT_SKILL_MANIFEST_DAYS overrides for one run.
+# skill tree); HEARTBEAT_SKILL_MANIFEST_DAYS overrides for one run. While DORMANT is set the check
+# is skipped, not failed: only the funnel reads the manifest and the funnel is paused, so its age
+# costs nothing until the site resumes. Regenerate it before clearing DORMANT.
 SKILL_MANIFEST_MAX_AGE_DAYS = 90
 
 # The reasoning effort each Anthropic request asks for, sent as `output_config.effort` (the

@@ -594,7 +594,9 @@ nothing in `by_authority`) fails the same check, and the generator refuses to wr
 `qpwb-*` skills under `--skills` (default `QPWB_SKILLS`, else `/mnt/skills/user`) exits nonzero and
 leaves the existing manifest alone. Regenerate with `python scripts/skill_authorities.py`
 where the tree is mounted; curated edits survive. Set the threshold to `0` to retire the check if
-the skill tree is no longer maintained -- deliberately, rather than by ignoring the issue.
+the skill tree is no longer maintained -- deliberately, rather than by ignoring the issue. While
+`siteconfig.DORMANT` is set the check is skipped (exit 6, nothing posted): only the funnel reads the
+manifest, and it is paused.
 
 Its per-area drip-in half now has a source:
 `scripts/render.py` publishes `/areas/<area>.json` per practice area, a deterministic extract of

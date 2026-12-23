@@ -26,18 +26,21 @@ content-stale (exit 4): the freshness net must not silently pass when the data i
 Prints a one-paragraph diagnosis and writes it to scripts/heartbeat_alert.md for the issue body.
 
 A THIRD signal runs SEPARATELY, under --skill-manifest (exit 5 = stale or empty, 0 = fresh or not in
-use): the age of skill-authorities.json, the join key alert-out reads to decide which adverse
-treatments matter. It is deliberately not folded into check() above. That manifest is generated from
-a skill tree at /mnt/skills/user, which no workflow has, so it cannot regenerate in CI -- it is
-committed by hand and goes stale on its own. Its being stale says nothing about whether the funnel
-is alive, and folding it in would both mislabel the issue ("possible stall") and suppress the
-healthy-run ping to the external monitor, making a rotting manifest look like GitHub's crons had
-died. Separate signal, separate exit code, separate issue.
+use, 6 = skipped while dormant): the age of skill-authorities.json, the join key alert-out reads to
+decide which adverse treatments matter. It is deliberately not folded into check() above. That
+manifest is generated from a skill tree at /mnt/skills/user, which no workflow has, so it cannot
+regenerate in CI -- it is committed by hand and goes stale on its own. Its being stale says nothing
+about whether the funnel is alive, and folding it in would both mislabel the issue ("possible
+stall") and suppress the healthy-run ping to the external monitor, making a rotting manifest look
+like GitHub's crons had died. Separate signal, separate exit code, separate issue.
 
 DORMANT MODE (siteconfig.DORMANT set; see scripts/dormant.py). The funnel is paused on purpose, so
 a stale scan is the expected state, not a stall: check() prints the pause and exits 6 instead of 3
 or 4, and heartbeat.yml then posts no stall alert and no stall comment (not even "Recovered", which
-would be just as false). The skill-manifest check is unaffected: it is not about the credit.
+would be just as false). The skill-manifest check is skipped the same way, also with exit 6: only the
+funnel reads the manifest, and the funnel is paused, so a stale one costs nothing until the site
+resumes, and a daily "manifest is stale" comment would be noise about a file nothing is using. It
+runs in full again the moment DORMANT is cleared, so regenerate the manifest before resuming.
 
 A FOURTH signal runs under --keepalive (exit 7 = stale, missing or unreadable; 0 = fresh), in both
 modes: the age of .github/keepalive.txt, the daily marker commit that keeps GitHub from disabling
@@ -71,7 +74,7 @@ KEEPALIVE_ALERT_PATH = os.path.join(REPO, "scripts", "keepalive_alert.md")
 KEEPALIVE_HOURS = float(siteconfig.KEEPALIVE_MAX_AGE_HOURS)
 
 # Exit codes beyond the stall pair (3, 4) and the skill manifest (5).
-DORMANT_CODE = 6     # paused on purpose: no stall verdict, no stall alert, no "Recovered"
+DORMANT_CODE = 6     # paused on purpose: no stall or manifest verdict, no alert, no "Recovered"
 KEEPALIVE_CODE = 7   # the keepalive marker is stale, missing or unreadable
 
 
@@ -198,10 +201,23 @@ def skill_manifest_check():
 
     Present and dated but EMPTY (skill_count 0, or nothing in by_authority) IS an alert too. That
     is a manifest generated where no skill tree was mounted: its generated_at is fresh, so the age
-    test alone would pass it -- and auto-close the issue -- while alert-out watches nothing."""
+    test alone would pass it -- and auto-close the issue -- while alert-out watches nothing.
+
+    While DORMANT is set the check is skipped with DORMANT_CODE (6), which heartbeat.yml answers with
+    nothing at all: not the stale-manifest comment, and not the "Recovered" a 0 would post, since
+    the manifest has not been regenerated. Only the funnel reads it, and the funnel is paused. The
+    kill switch (threshold 0) still wins, because retiring the check is not about the credit."""
     if not SA_DAYS:
         print("Skill manifest: age check disabled (siteconfig.SKILL_MANIFEST_MAX_AGE_DAYS = 0).")
         return 0
+    paused = dormant.since()
+    if paused:
+        print("Skill manifest: age check skipped while dormant since %s (scripts/siteconfig.py "
+              "DORMANT)%s. Only the funnel reads skill-authorities.json (alert-out's join key), and "
+              "the funnel is paused, so the manifest's age costs nothing until the site resumes: no "
+              "alert and no comment. The check runs in full again once DORMANT is cleared; "
+              "regenerate the manifest before then." % (paused, _manifest_age_note()))
+        return DORMANT_CODE
     if not os.path.exists(SA_PATH):
         print("Skill manifest: skill-authorities.json is absent; the skill-authority watch is not "
               "in use. Nothing to check.")
@@ -257,6 +273,20 @@ def skill_manifest_check():
     print(body)
     _write_alert(body, SA_ALERT_PATH)
     return 5
+
+
+def _manifest_age_note():
+    """"; the manifest was generated YYYY-MM-DD (N days ago)" for the dormant skip line, or "" when
+    the manifest is absent or its date unreadable. Informational only: it never changes a verdict."""
+    try:
+        man = json.load(open(SA_PATH, encoding="utf-8"))
+        gen = _parse(man.get("generated_at")) if isinstance(man, dict) else None
+    except (OSError, ValueError, TypeError):
+        gen = None
+    if gen is None:
+        return ""
+    return "; the manifest was generated %s (%.0f days ago)" % (
+        gen.date(), (_now() - gen).total_seconds() / 86400.0)
 
 
 def keepalive_check():
