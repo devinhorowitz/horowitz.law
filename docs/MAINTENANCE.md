@@ -487,7 +487,8 @@ It is never a repo Variable: the value that runs is the value in review.
   upgrades, but a pin only changes when a PR merges.
 - The effort every Anthropic request asks for is `siteconfig.MODEL_EFFORT`, keyed by role (the
   funnel tiers, the guards, the audits, Fable review, the treatment classifier, the four watches,
-  diagnose and dep_review: `high` everywhere except the Haiku screens, which send none). Each
+  diagnose and dep_review: `high` everywhere except the Haiku screens, which ask for `low` and send
+  none to Haiku 4.5, which rejects the parameter; the `low` takes effect on a Haiku 5.5 repin). Each
   builder attaches it through `update.with_effort`, and `test_effort` fails on a request body that
   does not. It is sent as `output_config.effort`, and only to a model whose support is confirmed: by the documented rule (`update.EFFORT_DOCUMENTED`) when it
   covers the model, else by the Models API's `capabilities.effort`. A model neither confirms (a

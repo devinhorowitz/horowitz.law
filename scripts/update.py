@@ -125,11 +125,16 @@ MODEL        = os.environ.get("OPINIONS_MODEL", "claude-opus-5")
 AUDIT_MODEL  = os.environ.get("OPINIONS_AUDIT_MODEL", MODEL)  # escalated treatment audit; Opus by default
 TRIAGE_MODEL = os.environ.get("OPINIONS_TRIAGE_MODEL", "claude-sonnet-5")
 # Defaults are the undated canonical ids (claude-haiku-4-5), like every other tier (the Opus,
-# Sonnet and Fable pins), not a dated snapshot. A dated snapshot such as claude-haiku-4-5-20251001
-# carries Anthropic's snapshot-retirement lifecycle -- it is eventually deprecated and stops
-# serving -- so it was the one model dependency here with a built-in expiry. The undated id has no
-# such expiry, which is what an unattended deployment wants. Pin a dated snapshot via the repo
-# Variable only if you ever need to reproduce a specific screen decision.
+# Sonnet and Fable pins), not a dated snapshot such as claude-haiku-4-5-20251001. That is for
+# consistency, NOT longevity: the undated id names the same model and RETIRES WITH ITS SNAPSHOT.
+# Anthropic's deprecations page says so for Opus 4.5 (its retirement "includes claude-opus-4-5, the
+# same model's ID without a date"), and Haiku 4.5 follows the same rule. Its listed retirement is
+# "not sooner than 2026-10-15", a date already past, and retirement needs at least 60 days' notice
+# -- so as of 2026-12-23 the earliest it can stop serving is 2027-02-21, and the Haiku tier (screen,
+# pretriage, and the legislation and regulation screens) must move to a newer Haiku before then.
+# The request shapes are ready for that (siteconfig.MODEL_EFFORT, siteconfig.SCREEN_MAX_TOKENS);
+# the bump itself waits for model-watch's golden check. A dated snapshot via OPINIONS_SCREEN_MODEL
+# is only for reproducing a specific screen decision, and expires on the same date.
 SCREEN_MODEL = os.environ.get("OPINIONS_SCREEN_MODEL", "claude-haiku-4-5")
 # Courts that skip the Tier 1 excerpt screen and go straight to the full-read tiers.
 # The screen is a volume optimization: it exists so a large docket does not cost a full read
@@ -195,9 +200,9 @@ TRIAGE_TOKENS = int(os.environ.get("OPINIONS_TRIAGE_MAX_TOKENS", "8000"))
 #   1. The documented rule, EFFORT_DOCUMENTED: the models the API docs this was written against
 #      cover, each with the levels it accepts (effort is GA on Opus from 4.5 and Sonnet from 4.6;
 #      xhigh arrived with Opus 4.7 and Sonnet 5; Opus 4.5 has no xhigh or max; Haiku 4.5 rejects
-#      it; Fable 5 and 5.1 take the full ladder). A version OLDER than a family's first documented
-#      one is documented as "no".
-#   2. For any model the table does not cover (a newer generation such as a Sonnet 5.5 candidate,
+#      it; Opus 5.5 and 5.6, Sonnet 5.5 and 5.6, Haiku 5.5 and Fable 5 through 5.2 take the full
+#      ladder). A version OLDER than a family's first documented one is documented as "no".
+#   2. For any model the table does not cover (a newer generation such as a Sonnet 6 candidate,
 #      or a family it has never heard of): the Models API's own capabilities.effort for that id,
 #      fetched once per process. Extrapolating "Sonnet 4.6+ takes effort" to a version nobody
 #      documented is a guess, and a wrong guess is a 400 or an unfair comparison.
@@ -209,16 +214,28 @@ TRIAGE_TOKENS = int(os.environ.get("OPINIONS_TRIAGE_MAX_TOKENS", "8000"))
 EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
 _EFFORT_NO_XHIGH = ("low", "medium", "high", "max")
 EFFORT_DOCUMENTED = {
+    # Opus 5.6 takes the full ladder (the claude-api skill's Thinking & Effort table, cached
+    # 2026-12-10: "Claude Opus 5.6 / Claude Sonnet 5.6 / Claude Opus 5.5 ... low/medium/high/xhigh/max
+    # - default medium (not high)"). Its default is a level BELOW Opus 5's, which is why the role's
+    # level is always sent explicitly.
     "opus": {(4, 5): ("low", "medium", "high"), (4, 6): _EFFORT_NO_XHIGH, (4, 7): EFFORT_LEVELS,
-             (4, 8): EFFORT_LEVELS, (5, 0): EFFORT_LEVELS, (5, 5): EFFORT_LEVELS},
-    "sonnet": {(4, 6): _EFFORT_NO_XHIGH, (5, 0): EFFORT_LEVELS},
-    "haiku": {(4, 5): ()},
+             (4, 8): EFFORT_LEVELS, (5, 0): EFFORT_LEVELS, (5, 5): EFFORT_LEVELS, (5, 6): EFFORT_LEVELS},
+    # Sonnet 5.5 and 5.6 take the full ladder (same table: Sonnet 5.5 "low/medium/high/xhigh/max -
+    # default high, levels recalibrated from Claude Sonnet 5"; Sonnet 5.6 in the Opus 5.6 row above,
+    # default medium).
+    "sonnet": {(4, 6): _EFFORT_NO_XHIGH, (5, 0): EFFORT_LEVELS, (5, 5): EFFORT_LEVELS, (5, 6): EFFORT_LEVELS},
+    # Haiku 4.5 takes none ("effort errors on Claude Haiku 4.5"). Haiku 5.5 is "the first Haiku-class
+    # model with effort levels. It supports low, medium, high, xhigh, and max, and the default is
+    # medium" (model-migration.md, Migrating to Claude Haiku 5.5).
+    "haiku": {(4, 5): (), (5, 5): EFFORT_LEVELS},
     # Fable 5 is documented to take effort through `max` (model-migration.md, Effort parameter: "max is
     # supported on Fable 5, ..."), Fable 5.1 takes the full ladder ("Supported at launch:
     # output_config.effort (low/medium/high/xhigh/max)") and is documented as the "same API surface as
-    # Claude Fable 5" (models.md); both default to `high`. Listing them keeps the Fable calls (held-card
-    # review, diagnose, dep_review) off the Models API lookup.
-    "fable": {(5, 0): EFFORT_LEVELS, (5, 1): EFFORT_LEVELS},
+    # Claude Fable 5" (models.md); both default to `high`. Fable 5.2 likewise ("Fable 5 / 5.1 / 5.2 ...
+    # low/medium/high/xhigh/max" in the skill's Thinking & Effort table; "supports low through xhigh
+    # and max"), default `high`. Listing them keeps the Fable calls (held-card review, diagnose,
+    # dep_review) off the Models API lookup.
+    "fable": {(5, 0): EFFORT_LEVELS, (5, 1): EFFORT_LEVELS, (5, 2): EFFORT_LEVELS},
 }
 _MODEL_VERSION = re.compile(r"^claude-(opus|sonnet|haiku|fable)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$")
 MODELS_API = "https://api.anthropic.com/v1/models/"
@@ -316,7 +333,7 @@ def effort_supported(model, level="high"):
 
 def effort_level(role, model):
     """The effort `role` sends on `model`: siteconfig's level for the role when the model accepts it,
-    else "" (send nothing and run at the model's default -- the Haiku tiers, and any model whose
+    else "" (send nothing and run at the model's default -- Haiku 4.5, and any model whose
     support neither the documented rule nor the Models API confirms)."""
     level = siteconfig.MODEL_EFFORT.get(role, "")
     return level if level and effort_supported(model, level) else ""
@@ -335,7 +352,7 @@ def with_effort(role, body):
     request builder in the pipeline attaches effort (test_effort enumerates them). It MERGES into
     an output_config the body already carries, so a builder that also sets output_config.format (or
     task_budget) keeps it; a bare `**effort_params(...)` spread would replace the whole object. When
-    no effort is sent (Haiku, a disabled "" pin, an unconfirmed model) the body comes back unchanged,
+    no effort is sent (Haiku 4.5, a disabled "" pin, an unconfirmed model) the body comes back unchanged,
     so a key that is absent stays absent. Returns a new dict; the caller's is not mutated."""
     out = dict(body)
     eff = effort_params(role, out.get("model"))
@@ -1884,8 +1901,8 @@ def clip(text, limit=None):
 def screen_request(name, docket, snippet):
     """The Messages body for the tier-1 excerpt screen (golden_check fingerprints it)."""
     user = "Case name: %s\nDocket: %s\nOpening excerpt:\n%s" % (name, docket, (snippet or "")[:1500])
-    return with_effort("screen", {"model": SCREEN_MODEL, "max_tokens": 256, "system": SCREEN_SYSTEM,
-                                  "messages": [{"role": "user", "content": user}]})
+    return with_effort("screen", {"model": SCREEN_MODEL, "max_tokens": siteconfig.SCREEN_MAX_TOKENS,
+                                  "system": SCREEN_SYSTEM, "messages": [{"role": "user", "content": user}]})
 
 
 def screen(name, docket, snippet):
@@ -1895,8 +1912,8 @@ def screen(name, docket, snippet):
 def pretriage_request(name, docket, text):
     """The Messages body for the tier-1.5 full-read screen (golden_check fingerprints it)."""
     user = "Case name: %s\nDocket: %s\n\nFULL OPINION:\n%s" % (name, docket, clip(text))
-    return with_effort("pretriage", {"model": PRETRIAGE_MODEL, "max_tokens": 256, "system": PRETRIAGE_SYSTEM,
-                                     "messages": [{"role": "user", "content": user}]})
+    return with_effort("pretriage", {"model": PRETRIAGE_MODEL, "max_tokens": siteconfig.SCREEN_MAX_TOKENS,
+                                     "system": PRETRIAGE_SYSTEM, "messages": [{"role": "user", "content": user}]})
 
 
 def pretriage(name, docket, text):

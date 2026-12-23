@@ -7,7 +7,8 @@ against an incumbent whose default is `high`, because no request named an effort
 reported the gap as a regression. The fix is to send siteconfig.MODEL_EFFORT explicitly, in the
 documented shape (`output_config: {"effort": ...}`, top-level, no beta header), from the request
 builders production and the golden check share -- and only to a model documented to accept it,
-since an effort sent to Haiku 4.5 is a 400.
+since an effort sent to Haiku 4.5 is a 400. (The Haiku roles ask for "low", staged for a Haiku 5.5
+repin; test_haiku_roles proves Haiku 4.5 is still sent nothing.)
 
 The funnel tiers came first (PR #352). Every other call -- the fidelity and completeness guards,
 the smell and treatment/authority audits, the Fable reviews, the treatment classifier, the four
@@ -69,6 +70,14 @@ def test_support_rule():
                 "claude-sonnet-5", "claude-sonnet-4-6", "claude-opus-4-5-20251101",
                 "claude-fable-5", "claude-fable-5-1"):
         check("%s accepts effort high" % mid, update.effort_supported(mid, "high"))
+    # The current generation (the claude-api skill's Thinking & Effort table, cached 2026-12-10):
+    # every one takes the full ladder, so the candidates model-watch will propose -- opus-5-6,
+    # sonnet-5-6, haiku-5-5 -- and fable-5-2 are judged at the role's level, never at their default.
+    for mid in ("claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-haiku-5-5",
+                "claude-fable-5-2"):
+        check("%s is documented (no Models API lookup)" % mid, update.effort_documented(mid) is True)
+        for lvl in update.EFFORT_LEVELS:
+            check("%s accepts effort %s" % (mid, lvl), update.effort_documented(mid, lvl) is True)
     for mid in ("claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-sonnet-4-5", "claude-opus-4-1",
                 "claude-3-5-sonnet-20241022", "", None, "claude-opus-5-preview", "claude-mythos-5"):
         check("%r gets no effort (documented no, or unconfirmed)" % (mid,), not update.effort_supported(mid, "high"))
@@ -87,7 +96,8 @@ def test_support_rule():
           and update.effort_documented("claude-sonnet-4-5") is False)
     check("Fable 5 and 5.1 are documented through max",
           update.effort_supported("claude-fable-5", "max") and update.effort_supported("claude-fable-5-1", "xhigh"))
-    for mid in ("claude-sonnet-5-5", "claude-opus-6", "claude-haiku-5", "claude-fable-6", "claude-mystery-1"):
+    for mid in ("claude-sonnet-6", "claude-sonnet-5-7", "claude-opus-6", "claude-opus-5-7", "claude-haiku-5",
+                "claude-haiku-5-6", "claude-fable-6", "claude-fable-5-3", "claude-mystery-1"):
         check("%s is not covered by the docs (None), never extrapolated" % mid,
               update.effort_documented(mid) is None)
 
@@ -118,47 +128,47 @@ class Caps:
 
 
 def test_undocumented_models():
-    """A model the docs do not cover (the Sonnet 5.5 candidate) gets effort ONLY when the Models API
+    """A model the docs do not cover (a Sonnet 6 candidate, say) gets effort ONLY when the Models API
     confirms it. Docs silent and API silent: no effort, and a logged warning that the comparison
     may be unmatched -- never an extrapolation from "Sonnet 4.6+"."""
     print("models the docs do not cover")
     yes = {"effort": {"supported": True, "high": {"supported": True}}}
-    with Caps({"claude-sonnet-5-5": yes}) as c:
-        check("the API confirms effort: it is sent", update.effort_supported("claude-sonnet-5-5", "high"))
-        update.effort_supported("claude-sonnet-5-5", "high")
-        check("...and the API is asked once per process", c.calls == ["claude-sonnet-5-5"], str(c.calls))
+    with Caps({"claude-sonnet-6": yes}) as c:
+        check("the API confirms effort: it is sent", update.effort_supported("claude-sonnet-6", "high"))
+        update.effort_supported("claude-sonnet-6", "high")
+        check("...and the API is asked once per process", c.calls == ["claude-sonnet-6"], str(c.calls))
         check("documented models never hit the API", update.effort_supported("claude-opus-5", "high")
-              and c.calls == ["claude-sonnet-5-5"], str(c.calls))
-    with Caps({"claude-sonnet-5-5": {"effort": {"supported": True, "high": {"supported": False}}}}):
-        check("the API denies the level: none sent", not update.effort_supported("claude-sonnet-5-5", "high"))
-    with Caps({"claude-sonnet-5-5": {"effort": {"supported": False}}}):
-        check("the API denies effort: none sent", not update.effort_supported("claude-sonnet-5-5", "high"))
+              and c.calls == ["claude-sonnet-6"], str(c.calls))
+    with Caps({"claude-sonnet-6": {"effort": {"supported": True, "high": {"supported": False}}}}):
+        check("the API denies the level: none sent", not update.effort_supported("claude-sonnet-6", "high"))
+    with Caps({"claude-sonnet-6": {"effort": {"supported": False}}}):
+        check("the API denies effort: none sent", not update.effort_supported("claude-sonnet-6", "high"))
     import contextlib
     import io
     for label, answer in (("no capabilities object", None), ("capabilities without effort", {"vision": {}})):
-        with Caps({"claude-sonnet-5-5": answer}):
+        with Caps({"claude-sonnet-6": answer}):
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                got = update.effort_supported("claude-sonnet-5-5", "high")
-                update.effort_supported("claude-sonnet-5-5", "high")
+                got = update.effort_supported("claude-sonnet-6", "high")
+                update.effort_supported("claude-sonnet-6", "high")
             check("%s: no effort is sent" % label, got is False)
             log = buf.getvalue()
             check("%s: it is logged once, naming the unmatched comparison" % label,
-                  log.count("claude-sonnet-5-5") == 1 and "unmatched" in log, log)
-    with Caps({}), Pins(TRIAGE_MODEL="claude-sonnet-5-5"):
+                  log.count("claude-sonnet-6") == 1 and "unmatched" in log, log)
+    with Caps({}), Pins(TRIAGE_MODEL="claude-sonnet-6"):
         t = update.triage_request("A v. B", "S1", "text")
     check("an unconfirmed triage candidate is sent no output_config", "output_config" not in t, str(t.keys()))
-    with Caps({"claude-sonnet-5-5": yes}), Pins(TRIAGE_MODEL="claude-sonnet-5-5"):
+    with Caps({"claude-sonnet-6": yes}), Pins(TRIAGE_MODEL="claude-sonnet-6"):
         t = update.triage_request("A v. B", "S1", "text")
     check("a confirmed one is sent the tier's effort", t.get("output_config") == {"effort": "high"},
           str(t.get("output_config")))
     with Caps({}):
-        update.remember_capabilities("claude-sonnet-5-5", yes)
-        check("capabilities model_watch already listed are reused", update.effort_supported("claude-sonnet-5-5"))
+        update.remember_capabilities("claude-sonnet-6", yes)
+        check("capabilities model_watch already listed are reused", update.effort_supported("claude-sonnet-6"))
     saved_key = update.KEY
     try:
         update.KEY = ""
-        check("with no API key the lookup is skipped (None)", update.fetch_capabilities("claude-sonnet-5-5") is None)
+        check("with no API key the lookup is skipped (None)", update.fetch_capabilities("claude-sonnet-6") is None)
     finally:
         update.KEY = saved_key
 
@@ -169,8 +179,9 @@ def test_config():
           set(siteconfig.MODEL_EFFORT) == set(ROLE_PINS), str(sorted(set(siteconfig.MODEL_EFFORT) ^ set(ROLE_PINS))))
     check("summarize and triage pin high (the incumbents' documented default: no change today)",
           siteconfig.MODEL_EFFORT["summarize"] == "high" and siteconfig.MODEL_EFFORT["triage"] == "high")
-    check("the Haiku tiers send none", not siteconfig.MODEL_EFFORT["screen"]
-          and not siteconfig.MODEL_EFFORT["pretriage"])
+    check("the Haiku roles ask for low (staged for a Haiku that takes effort; sent to none today)",
+          all(siteconfig.MODEL_EFFORT[r] == "low" for r in HAIKU_ROLES),
+          str({r: siteconfig.MODEL_EFFORT[r] for r in HAIKU_ROLES}))
     check("keyed by role, never by a model id (a bump would leave an id key behind)",
           not any(k.startswith("claude-") for k in siteconfig.MODEL_EFFORT))
 
@@ -186,8 +197,15 @@ def test_request_shapes():
     check("summarize sends output_config.effort high", s.get("output_config") == {"effort": "high"}, str(s.get("output_config")))
     check("triage sends output_config.effort high", t.get("output_config") == {"effort": "high"}, str(t.get("output_config")))
     check("no top-level `effort` key (not the documented shape)", "effort" not in s and "effort" not in t)
-    check("the Haiku screen sends no output_config", "output_config" not in sc, str(sc.keys()))
-    check("the Haiku pretriage sends no output_config", "output_config" not in pt, str(pt.keys()))
+    check("the Haiku 4.5 screen sends no output_config", "output_config" not in sc, str(sc.keys()))
+    check("the Haiku 4.5 pretriage sends no output_config", "output_config" not in pt, str(pt.keys()))
+    with Pins(SCREEN_MODEL="claude-haiku-5-5", PRETRIAGE_MODEL="claude-haiku-5-5"):
+        sc5 = update.screen_request("A v. B", "S1", "text")
+        pt5 = update.pretriage_request("A v. B", "S1", "text")
+    check("on a Haiku 5.5 repin the screen sends effort low", sc5.get("output_config") == {"effort": "low"},
+          str(sc5.get("output_config")))
+    check("on a Haiku 5.5 repin the pretriage sends effort low", pt5.get("output_config") == {"effort": "low"},
+          str(pt5.get("output_config")))
     check("no thinking, temperature or other sampling field is added",
           not ({"thinking", "temperature", "top_p", "top_k"} & (set(s) | set(t) | set(sc) | set(pt))))
 
@@ -271,6 +289,11 @@ ROLE_PINS = {
 API_DEFAULT_EFFORT = {"claude-opus-5": "high", "claude-sonnet-5": "high", "claude-fable-5": "high",
                       "claude-haiku-4-5": ""}
 
+# The roles on the Haiku tier. They ask for "low" -- the level a repin to Haiku 5.5 (which defaults to
+# "medium" and thinks by default) is judged and run at -- and on Haiku 4.5, which takes no effort,
+# that is sent as nothing at all.
+HAIKU_ROLES = ("screen", "pretriage", "leg_screen", "reg_screen")
+
 
 def test_every_role_default():
     print("each role pins the documented default of the model it uses today")
@@ -280,10 +303,42 @@ def test_every_role_default():
             print("  skip %s: pinned to %r here (an env override?), not a model this test knows" % (role, model))
             continue
         want = API_DEFAULT_EFFORT[model]
-        check("%s (%s) asks for %r" % (role, model, want), siteconfig.MODEL_EFFORT.get(role) == want,
-              repr(siteconfig.MODEL_EFFORT.get(role)))
+        # What is SENT is what production does: the model's own default, so nothing changed today.
         check("%s (%s) sends %r" % (role, model, want), update.effort_level(role, model) == want,
               repr(update.effort_level(role, model)))
+        if want:
+            check("%s (%s) asks for %r" % (role, model, want), siteconfig.MODEL_EFFORT.get(role) == want,
+                  repr(siteconfig.MODEL_EFFORT.get(role)))
+        else:
+            # A model that takes no effort: whatever the role asks for is staged for a later repin and
+            # must be a level this model's documented ladder lacks (so it is never sent to it).
+            asked = siteconfig.MODEL_EFFORT.get(role)
+            check("%s (%s) asks for %r, which this model is documented not to take" % (role, model, asked),
+                  bool(asked) and update.effort_documented(model, asked) is False, repr(asked))
+
+
+def test_haiku_roles():
+    """The Haiku roles ask for "low". Proven on every Haiku-tier builder (the funnel's screen and
+    pretriage, the legislation and regulation screens): Haiku 4.5, which rejects the parameter, is
+    sent no output_config at all -- dated snapshot or undated id -- and Haiku 5.5 is sent effort
+    "low". Driven through the real builders and stubbed transports, so this is what would be POSTed."""
+    print("the Haiku roles: nothing to Haiku 4.5, low to Haiku 5.5")
+    for model in ("claude-haiku-4-5", "claude-haiku-4-5-20251001"):
+        bodies = _all_bodies(model)
+        for role in HAIKU_ROLES:
+            body = bodies[role]
+            check("%s on %s: the request names the model" % (role, model), body.get("model") == model,
+                  str(body.get("model")))
+            check("%s on %s: no output_config.effort is sent" % (role, model),
+                  "output_config" not in body, str(body.get("output_config")))
+    bodies = _all_bodies("claude-haiku-5-5")
+    for role in HAIKU_ROLES:
+        body = bodies[role]
+        check("%s on claude-haiku-5-5: effort low is sent" % role,
+              body.get("output_config") == {"effort": "low"}, str(body.get("output_config")))
+        line = batch.from_body("c", body)
+        check("%s on claude-haiku-5-5: a batch line carries the same output_config" % role,
+              line["params"].get("output_config") == {"effort": "low"})
 
 
 def test_with_effort_merges():
@@ -491,8 +546,8 @@ def main():
     # Hermetic: no test may reach the Models API, even when ANTHROPIC_API_KEY is set.
     update.fetch_capabilities = lambda model: None
     for t in (test_support_rule, test_undocumented_models, test_config, test_request_shapes, test_batch_carries_it,
-              test_sync_path_sends_it, test_every_role_default, test_with_effort_merges, test_every_builder,
-              test_source_enumeration, test_model_watch_covers_roles):
+              test_sync_path_sends_it, test_every_role_default, test_haiku_roles, test_with_effort_merges,
+              test_every_builder, test_source_enumeration, test_model_watch_covers_roles):
         t()
     if FAILS:
         print("\nFAILED: %s" % ", ".join(FAILS))

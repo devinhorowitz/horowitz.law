@@ -146,9 +146,10 @@ _DATE_SNAPSHOT = re.compile(r"-\d{8}$")
 def _canon(model_id):
     """The model id with any trailing ``-YYYYMMDD`` snapshot stripped, so an undated alias and its
     dated snapshot compare equal: both ``claude-haiku-4-5`` and ``claude-haiku-4-5-20251001`` ->
-    ``claude-haiku-4-5``. The funnel pins the undated alias on purpose (no snapshot-retirement
-    expiry), but the Models API may list only the dated snapshot; matching on the canonical form
-    keeps that from reading as a deprecation, or the snapshot from reading as an upgrade."""
+    ``claude-haiku-4-5``. The funnel pins the undated alias (for consistency with the other tiers;
+    it names the same model and retires with its snapshot, see update.py), but the Models API may
+    list only the dated snapshot; matching on the canonical form keeps that from reading as a
+    deprecation, or the snapshot from reading as an upgrade."""
     return _DATE_SNAPSHOT.sub("", model_id or "")
 
 
@@ -229,8 +230,8 @@ def detect(models, pins=None):
                          "the funnel will fail on it. Migrate." % (tier, pinned_id))
         newest = _newest_in_tier(models, tier)
         # Compare canonical ids: a dated snapshot of the SAME model the pin already names is not an
-        # upgrade (bumping to it would re-introduce the snapshot expiry the undated pin exists to
-        # avoid); only a genuinely different version is.
+        # upgrade (bumping to it would change the spelling of the pin, not the model it runs); only a
+        # genuinely different version is.
         if newest and _canon(newest["id"]) != pin_canon and _is_newer(newest, pinned_entry, pinned_id):
             upgrades.append({"tier": tier, "old": pinned_id, "new": newest["id"],
                              "old_dt": pinned_entry["dt"] if pinned_entry else None,

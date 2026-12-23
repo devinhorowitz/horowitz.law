@@ -103,8 +103,8 @@ def test_canon():
 def test_undated_pin_dated_listing_is_current():
     """The production scenario: the funnel pins the UNDATED alias (claude-haiku-4-5), but the Models
     API lists Haiku only under its DATED snapshot (claude-haiku-4-5-20251001). This must NOT read as
-    a deprecation, and the snapshot must NOT read as an upgrade (bumping to it would re-pin the
-    expiry the undated alias exists to avoid). Opus/Sonnet are listed undated and stay quiet."""
+    a deprecation, and the snapshot must NOT read as an upgrade (bumping to it would respell the pin
+    without changing the model). Opus/Sonnet are listed undated and stay quiet."""
     models = [
         _m("claude-opus-4-8", 2026, 5, 1),
         _m("claude-sonnet-5", 2026, 6, 30),
@@ -483,26 +483,36 @@ def test_effort_conflicts():
     cand = dict(_m("claude-opus-5-5", 2026, 9, 1), caps=_caps(True, high=True))
     up = [{"tier": "opus", "old": "claude-opus-5", "new": "claude-opus-5-5"}]
     assert model_watch.effort_conflicts(base + [cand], up, pins) == [], "a documented candidate agrees"
-    # A model the documented rule does not cover (Sonnet 5.5 here) is never extrapolated to: the
+    # A model the documented rule does not cover (a Sonnet 6 here) is never extrapolated to: the
     # API decides, and when the API is silent too, NO effort is sent and the run warns.
     saved_caps = dict(update._MODEL_CAPS)
     try:
-        no_caps = dict(_m("claude-sonnet-5-5", 2026, 9, 29), caps=None)
-        up2 = [{"tier": "sonnet", "old": "claude-sonnet-5", "new": "claude-sonnet-5-5"}]
+        no_caps = dict(_m("claude-sonnet-6", 2027, 9, 29), caps=None)
+        up2 = [{"tier": "sonnet", "old": "claude-sonnet-5", "new": "claude-sonnet-6"}]
         assert model_watch.effort_conflicts(base + [no_caps], up2, pins) == [], \
             "undocumented + no capabilities is not a conflict (nothing to disagree with)"
         w = model_watch.effort_unconfirmed(base + [no_caps], up2, pins)
-        assert len(w) == 1 and "claude-sonnet-5-5" in w[0] and "unmatched" in w[0], w
-        assert update.effort_params("triage", "claude-sonnet-5-5") == {}, \
+        assert len(w) == 1 and "claude-sonnet-6" in w[0] and "unmatched" in w[0], w
+        assert update.effort_params("triage", "claude-sonnet-6") == {}, \
             "undocumented and unconfirmed by the API: no effort is sent"
-        says_no = dict(_m("claude-sonnet-5-5", 2026, 9, 29), caps=_caps(True, high=False))
+        says_no = dict(_m("claude-sonnet-6", 2027, 9, 29), caps=_caps(True, high=False))
         assert model_watch.effort_conflicts(base + [says_no], up2, pins) == [], "the API decides"
-        assert update.effort_params("triage", "claude-sonnet-5-5") == {}, "the API said no: none sent"
-        says_yes55 = dict(_m("claude-sonnet-5-5", 2026, 9, 29), caps=_caps(True, high=True))
-        assert model_watch.effort_conflicts(base + [says_yes55], up2, pins) == []
-        assert model_watch.effort_unconfirmed(base + [says_yes55], up2, pins) == []
-        assert update.effort_params("triage", "claude-sonnet-5-5") == {"output_config": {"effort": "high"}}, \
+        assert update.effort_params("triage", "claude-sonnet-6") == {}, "the API said no: none sent"
+        says_yes6 = dict(_m("claude-sonnet-6", 2027, 9, 29), caps=_caps(True, high=True))
+        assert model_watch.effort_conflicts(base + [says_yes6], up2, pins) == []
+        assert model_watch.effort_unconfirmed(base + [says_yes6], up2, pins) == []
+        assert update.effort_params("triage", "claude-sonnet-6") == {"output_config": {"effort": "high"}}, \
             "the API confirmed it: the candidate runs at the incumbent's effort"
+        # The candidates the next free run will see are documented now: no warning, and a Models API
+        # that disagrees is a conflict, so a wrong table entry stops the run before a paid eval.
+        for new, tier in (("claude-sonnet-5-6", "sonnet"), ("claude-opus-5-6", "opus")):
+            up5 = [{"tier": tier, "old": pins[tier], "new": new}]
+            agree = dict(_m(new, 2026, 12, 1), caps=_caps(True, high=True))
+            assert model_watch.effort_conflicts(base + [agree], up5, pins) == [], new
+            assert model_watch.effort_unconfirmed(base + [dict(agree, caps=None)], up5, pins) == [], new
+            deny = dict(agree, caps=_caps(True, high=False))
+            c = model_watch.effort_conflicts(base + [deny], up5, pins)
+            assert c and all(new in line and "says yes" in line for line in c), c
         # A documented "no" that the API contradicts is a conflict (the rule is out of date) ...
         old_sonnet = dict(_m("claude-sonnet-4-5", 2025, 9, 29), caps=_caps(True, high=True))
         up3 = [{"tier": "sonnet", "old": "claude-sonnet-5", "new": "claude-sonnet-4-5"}]
@@ -515,10 +525,21 @@ def test_effort_conflicts():
     finally:
         update._MODEL_CAPS.clear()
         update._MODEL_CAPS.update(saved_caps)
-    haiku_eff = dict(_m("claude-haiku-5", 2026, 9, 29), caps=_caps(True, high=True))
-    up4 = [{"tier": "haiku", "old": "claude-haiku-4-5", "new": "claude-haiku-5"}]
-    assert model_watch.effort_conflicts(base + [haiku_eff], up4, pins) == [], \
-        "the Haiku tiers configure no effort, so there is nothing to disagree about"
+    # The Haiku roles ask for "low". On the Haiku 4.5 pin the rule says no (its ladder is empty) and
+    # the API agrees (base lists it as unsupported): no conflict, and nothing is sent to it.
+    assert update.effort_params("screen", "claude-haiku-4-5") == {}
+    # A Haiku 5.5 candidate is documented for "low": the API agreeing is quiet, denying is a conflict.
+    up4 = [{"tier": "haiku", "old": "claude-haiku-4-5", "new": "claude-haiku-5-5"}]
+    haiku55 = dict(_m("claude-haiku-5-5", 2026, 10, 7), caps=_caps(True, low=True))
+    assert model_watch.effort_conflicts(base + [haiku55], up4, pins) == [], \
+        "a documented Haiku 5.5 candidate that the API agrees takes 'low' is not a conflict"
+    assert model_watch.effort_unconfirmed(base + [dict(haiku55, caps=None)], up4, pins) == []
+    c = model_watch.effort_conflicts(base + [dict(haiku55, caps=_caps(True, low=False))], up4, pins)
+    assert len(c) == 1 and "claude-haiku-5-5" in c[0] and "'low'" in c[0] and "screen" in c[0], c
+    # And a Haiku 4.5 that the API suddenly reports as taking effort is a conflict too (the rule is
+    # out of date), not a silent start of sending it.
+    c = model_watch.effort_conflicts([base[0], base[1], dict(base[2], caps=_caps(True, low=True))], [], pins)
+    assert len(c) == 1 and "claude-haiku-4-5" in c[0] and "says no" in c[0], c
     assert model_watch._api_effort(None, "high") is None
     assert model_watch._api_effort({"effort": {"supported": True}}, "high") is True
     print("  ok  the effort rule is cross-checked against the Models API in both directions")

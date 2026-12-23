@@ -455,7 +455,8 @@ def recall_drop(drop, ai, model=None):
     model = model or RECALL_MODEL
     try:
         v = ai(_with_effort("leg_recall", {
-            "model": model, "max_tokens": 200, "system": _recall_system(drop.get("state") or DEFAULT_STATE),
+            "model": model, "max_tokens": siteconfig.LEG_RECALL_MAX_TOKENS,
+            "system": _recall_system(drop.get("state") or DEFAULT_STATE),
             "messages": [{"role": "user", "content":
                           "BRIEF:\n%s\n\nTHE FILTER'S REASON FOR DROPPING IT:\n%s"
                           % (drop.get("brief") or "", drop.get("reason") or "(none given)")}]}),
@@ -616,7 +617,8 @@ def screen_bill(bill, ai, state=DEFAULT_STATE, model=None):
     dropping a real law."""
     model = model or SCREEN_MODEL
     try:
-        v = ai(_with_effort("leg_screen", {"model": model, "max_tokens": 256, "system": _screen_system(state),
+        v = ai(_with_effort("leg_screen", {"model": model, "max_tokens": siteconfig.SCREEN_MAX_TOKENS,
+                                           "system": _screen_system(state),
                                            "messages": [{"role": "user", "content": _bill_brief(bill, state)}]}),
                "leg-screen")
     except Exception as e:
@@ -784,7 +786,7 @@ def discover(key, state=DEFAULT_STATE, fetch=None, today=None, seen=None, pollst
 
 def _with_effort(role, body):
     """`body` with `role`'s effort (siteconfig.MODEL_EFFORT) attached by update.with_effort, the
-    one gate every Anthropic request goes through (no effort for Haiku or an unconfirmed model).
+    one gate every Anthropic request goes through (no effort for Haiku 4.5 or an unconfirmed model).
     Imported lazily, like _default_ai, so importing this module stays cheap."""
     import update
     return update.with_effort(role, body)

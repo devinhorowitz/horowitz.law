@@ -318,7 +318,8 @@ def screen_doc(doc, ai, model=None):
     keep the rule (route it to the writer) rather than silently dropping a real regulation."""
     model = model or SCREEN_MODEL
     try:
-        v = ai(_with_effort("reg_screen", {"model": model, "max_tokens": 256, "system": SCREEN_SYSTEM,
+        v = ai(_with_effort("reg_screen", {"model": model, "max_tokens": siteconfig.SCREEN_MAX_TOKENS,
+                                           "system": SCREEN_SYSTEM,
                                            "messages": [{"role": "user", "content": _doc_brief(doc)}]}),
                "reg-screen")
     except Exception as e:
@@ -412,7 +413,7 @@ def _since(today=None, lookback=None):
 
 def _with_effort(role, body):
     """`body` with `role`'s effort (siteconfig.MODEL_EFFORT) attached by update.with_effort, the
-    one gate every Anthropic request goes through (no effort for Haiku or an unconfirmed model).
+    one gate every Anthropic request goes through (no effort for Haiku 4.5 or an unconfirmed model).
     Imported lazily, like _default_ai, so importing this module stays cheap."""
     import update
     return update.with_effort(role, body)
