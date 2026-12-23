@@ -46,13 +46,14 @@ last-fetched cards. Pages load network-first so signal always means fresh; conte
 cache-first, because a changed file gets a new name, so a cached copy is never stale; the feeds
 and the subscribe API are never intercepted.
 
-A golden set of known cases re-runs against the live prompts daily, so a quiet model change
-cannot silently move the editorial line. A rate governor paces every CourtListener call inside the
-free tier's rolling windows. The CI refuses any page whose cards have drifted from the data. Every
-job that touches the network runs under egress control: the ones with a fixed host list are locked
-to it, so a poisoned dependency cannot phone home, and the two that must crawl the open web, the
-link and Lighthouse checks, run in audit instead. The whole machine is public — the pipeline
-doc, the prompts, the state files, even the rejections.
+A golden set of known cases re-runs against the live prompts after any prompt or model
+change, and weekly regardless, so a quiet model change cannot silently move the editorial
+line. A rate governor paces every CourtListener call inside the free tier's rolling windows.
+The CI refuses any page whose cards have drifted from the data. Every job that touches the
+network runs under egress control: the ones with a fixed host list are locked to it, so a
+poisoned dependency cannot phone home, and the two that must crawl the open web, the link
+and Lighthouse checks, run in audit instead. The whole machine is public — the pipeline doc,
+the prompts, the state files, even the rejections.
 
 ## what isn't here
 
