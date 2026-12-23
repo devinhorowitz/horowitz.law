@@ -652,6 +652,14 @@ def test_golden_regression_is_never_reused():
             assert rc == 0 and calls > 0, (evaluated, rc, calls, out)
         print("  ok  an undated, unreadable or future-dated pass forces a real run")
 
+        # A hand-edited date that is not a string (here a JSON number) is read the way canary_due
+        # reads it, as text, so naming the canary day cannot crash the reuse it already allowed.
+        g.plant(verdict="pass", ok=2, failures=[], uncached=[], evaluated=20261223, run="",
+                reported="")
+        rc, calls, out, memo = g.run()
+        assert rc == 0 and calls == 0 and memo == "hit" and "from 2026-12-30" in out, (rc, calls, memo, out)
+        print("  ok  a non-string date is read as text, not a crash")
+
 
 def test_golden_error_is_never_remembered():
     """A ConfigError (no credit, bad key) or a crashed tier judged nothing: it propagates exactly

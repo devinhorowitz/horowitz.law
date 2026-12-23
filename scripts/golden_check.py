@@ -503,8 +503,9 @@ def run_memoized(mode, run, path=None, canary_days=None, doc=None):
                   "set" % (mode, hit.get("evaluated"), key, why))
             hit = None
         else:
+            # str(), as canary_due reads it: a hand-edited date that parses there must not crash here.
             due = "; the canary runs the set for real from %s" % (
-                datetime.date.fromisoformat(hit["evaluated"]) + datetime.timedelta(days=canary_days)).isoformat()
+                datetime.date.fromisoformat(str(hit["evaluated"])) + datetime.timedelta(days=canary_days)).isoformat()
     if hit:
         print("golden %s: REMEMBERED verdict %s from %s for %s (key %s); no model calls made%s."
               % (mode, hit.get("verdict"), hit.get("evaluated"), meta["models"], key, due))
