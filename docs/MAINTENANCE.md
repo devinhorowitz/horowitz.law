@@ -353,7 +353,7 @@ It is never a repo Variable: the value that runs is the value in review.
   gated workflow has the box. diagnose has none (it is not dispatchable).
 - **What keeps running**, all free: ci, ruff, CodeQL, render-sync (the rolling window, the footer
   year, the `security.txt` renewal), automerge, links, lighthouse, the watchdog, review-veto and
-  review-apply, alert (by hand), reclaim-probe, Dependabot, and:
+  review-apply, alert (by hand), Dependabot, and:
   - **the keepalive**, maintain.yml's own `keepalive` job, which needs nothing and is gated by
     nothing. While dormant it is the only repository activity, and so the only thing stopping
     GitHub from disabling every scheduled workflow after 60 days.
@@ -364,7 +364,10 @@ It is never a repo Variable: the value that runs is the value in review.
     marker is fresh. That check runs while live too. A dormant run with a fresh keepalive still
     pings `HEARTBEAT_PING_URL`, but only once that monitor's host is added to heartbeat.yml's
     harden-runner `allowed-endpoints`; it is not there today, so the ping is blocked and the job
-    prints "external ping skipped". Until then nothing outside GitHub notices if every cron dies. The skill-manifest check is unchanged: it is not about the credit.
+    prints "external ping skipped". Until then nothing outside GitHub notices if every cron dies. The
+    skill-manifest age check is skipped too (exit 6: no comment on its issue, and no "Recovered"),
+    because only the paused funnel reads `skill-authorities.json`; it runs again, and comments
+    daily if the manifest is still old, from the first heartbeat after `DORMANT` is cleared.
 - **render-sync PRs still need a person.** automerge's author filters compare against
   `github-actions[bot]` and `dependabot[bot]`, and `gh` reports `app/github-actions` and
   `app/dependabot`, so nothing merges itself (`automerge.yml`, its own comment). Changing that turns
@@ -578,7 +581,8 @@ It is never a repo Variable: the value that runs is the value in review.
   a rotting manifest says nothing about whether the funnel is alive, and folding it in would both
   mislabel the issue and suppress the healthy-run external ping, making it look like GitHub's crons
   had died. Regenerate with `python scripts/skill_authorities.py` where the tree is mounted and
-  commit; set the threshold to `0` to retire the check on purpose.
+  commit; set the threshold to `0` to retire the check on purpose. While dormant the check is
+  skipped (only the paused funnel reads the manifest), so regenerate it before resuming.
 - `heartbeat` is the backstop for silent stalls. Every other alert is an issue opened by a
   workflow that *failed* — which only helps if that workflow still runs. Heartbeat instead
   reads the committed freshness markers (`public/status.json` `scanned_at`, newest card

@@ -253,6 +253,27 @@ SMELL_STAGES = ["triage", "screen"]
 # disable the drop-reason audit entirely. OPINIONS_SMELL_MODEL remains a one-run override.
 SMELL_MODEL = ""
 
+# CourtListener REST limits for this project's account, in requests per minute, per hour and per
+# day, and the share of each that a run may use. scripts/cl_rate.py reads them; every CourtListener
+# REST call in a process goes through its one pacer (the /feed/ endpoints and the storage PDFs cost
+# no REST quota and are not paced). The limits belong to the ACCOUNT behind COURTLISTENER_TOKEN and
+# are SHARED with interactive use, the CourtListener MCP connector and hand research, and nothing
+# coordinates across workflows, so each process aims at CL_RATE_MARGIN of each (4/min, 40/hr and
+# 100/day at the numbers below).
+#
+# 5/50/125 is the free tier. It is what the account reported on 2026-12-23 (no membership); earlier
+# in 2026 it read 10/100/250. These used to be repository Variables (vars.CL_PER_*), where a value
+# left at an old tier outranked the code without a trace and the pacer would aim above the real
+# allowance and run into 429s. To read the account's real limits, call get_api_usage on the
+# CourtListener MCP connector (it spends no quota); a 429's message also names the limit it hit, and
+# the pacer tightens itself to that for the rest of the run. On a tier change, edit the numbers
+# here. CL_PER_MINUTE, CL_PER_HOUR, CL_PER_DAY and CL_RATE_MARGIN in the environment override them
+# for one run, such as a local one; no workflow sets them.
+CL_PER_MINUTE = 5
+CL_PER_HOUR = 50
+CL_PER_DAY = 125
+CL_RATE_MARGIN = 0.8   # clamped to 0.05..1.0; the rest is headroom for interactive use
+
 # How old skill-authorities.json may get before heartbeat.yml files a tracking issue, in days.
 #
 # That manifest is the join key for alert-out: skill_alert.py reads its by_authority index to decide
@@ -264,7 +285,9 @@ SMELL_MODEL = ""
 # like a working watch while quietly watching last quarter's authorities.
 #
 # So the age is checked instead. Set to 0 to disable the check (e.g. if you stop maintaining the
-# skill tree); HEARTBEAT_SKILL_MANIFEST_DAYS overrides for one run.
+# skill tree); HEARTBEAT_SKILL_MANIFEST_DAYS overrides for one run. While DORMANT is set the check
+# is skipped, not failed: only the funnel reads the manifest and the funnel is paused, so its age
+# costs nothing until the site resumes. Regenerate it before clearing DORMANT.
 SKILL_MANIFEST_MAX_AGE_DAYS = 90
 
 # The reasoning effort each Anthropic request asks for, sent as `output_config.effort` (the

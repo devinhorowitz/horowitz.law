@@ -14,9 +14,10 @@ below say so.
 
 ## The budget picture, plainly
 
-**CourtListener.** The account allows 10/min, 100/hr, 250/day, shared with interactive use
-(the MCP connector and hand research). `cl_rate`'s defaults are lower and per process: each run
-paces itself to 4/min, 40/hr, 100/day, and nothing budgets across workflows. Opinion *text*
+**CourtListener.** The account is on the free tier, 5/min, 50/hr, 125/day (December 2026; it
+was 10/100/250 earlier in 2026), shared with interactive use (the MCP connector and hand
+research). `siteconfig.CL_PER_*` holds those limits and `cl_rate` paces each process to 80% of
+them, 4/min, 40/hr, 100/day; nothing budgets across workflows. Opinion *text*
 already rides the storage PDFs, which cost no REST quota. Georgia is two state courts. A full
 Florida is a supreme court plus **six** District Courts of Appeal, a volume multiple, not an
 increment. Levers when the time comes: a Free Law Project membership (raises

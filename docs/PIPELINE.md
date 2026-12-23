@@ -598,7 +598,9 @@ nothing in `by_authority`) fails the same check, and the generator refuses to wr
 `qpwb-*` skills under `--skills` (default `QPWB_SKILLS`, else `/mnt/skills/user`) exits nonzero and
 leaves the existing manifest alone. Regenerate with `python scripts/skill_authorities.py`
 where the tree is mounted; curated edits survive. Set the threshold to `0` to retire the check if
-the skill tree is no longer maintained -- deliberately, rather than by ignoring the issue.
+the skill tree is no longer maintained -- deliberately, rather than by ignoring the issue. While
+`siteconfig.DORMANT` is set the check is skipped (exit 6, nothing posted): only the funnel reads the
+manifest, and it is paused.
 
 Its per-area drip-in half now has a source:
 `scripts/render.py` publishes `/areas/<area>.json` per practice area, a deterministic extract of
@@ -624,9 +626,10 @@ drafting skill to read its area slice at draft time.
   place on the static pages.
 - `scripts/jurisdictions.py` is the single source of truth for the court set, labels, and the
   citation and docket patterns; `update.py`, `render.py`, and `treatment.py` all read it.
-- `scripts/cl_rate.py` is the rate governor: it paces every CourtListener call inside the free
-  tier's rolling per-minute, per-hour, and per-day windows, waiting for a window to refill rather
-  than overrunning it.
+- `scripts/cl_rate.py` is the rate governor: it paces every CourtListener REST call inside the
+  account's rolling per-minute, per-hour, and per-day windows (`CL_PER_*` in
+  `scripts/siteconfig.py`; the free tier, 5/50/125, as of December 2026), waiting for a window to
+  refill rather than overrunning it.
 - `scripts/golden_check.py` re-runs a set of known cases against the live prompts so a quiet model
   change cannot silently move the editorial line.
 - `scripts/digest.py` and `scripts/alert.py` build the weekly and ad-hoc emails (Resend).
@@ -681,8 +684,13 @@ double-advances.
 
 1. Add repository secrets (Settings > Secrets and variables > Actions > New repository secret):
    - `ANTHROPIC_API_KEY` (required).
-   - `COURTLISTENER_TOKEN` (optional but recommended; it raises CourtListener's rate limits).
-     Create a free account at courtlistener.com and copy the token from your profile's API page.
+   - `COURTLISTENER_TOKEN` (required). The court feeds and the storage PDFs need no token, but
+     the REST calls the pipeline relies on (search, clusters, opinions, dockets) do: CourtListener
+     answers an anonymous one with HTTP 401, which the funnel reports as "CourtListener
+     AUTHENTICATION failed" and stops on. (The courts endpoint that `courts.py` reads is an
+     exception and answers anonymously.) The rate limits belong to the account behind the token
+     (`siteconfig.CL_PER_*`). Create a free account at courtlistener.com and copy the token from
+     your profile's API page.
    - `RESEND_API_KEY` (only if you send the email digest).
 2. Allow Actions to open pull requests (Settings > Actions > General > Workflow permissions):
    - Select "Read and write permissions".
@@ -906,9 +914,11 @@ a handful of Variable edits and the derived checks move with them unless you set
 
 A handful of other guards (`OPINIONS_BUDGET_SEC`, `OPINIONS_BREAKER`, `OPINIONS_SEARCH_BUDGET_SEC`,
 `OPINIONS_SEEN_CAP`, `OPINIONS_FEED_MAX_BYTES`, `OPINIONS_PDF_MAX_BYTES`, `DRY_RUN`) are documented at
-the top of `scripts/update.py`. The CourtListener rate limits and the reverse-sweep budget (including
-`TREATMENT_PENDING_TRIES`, the per-citer re-sweep giveup) are documented at the top of
-`scripts/cl_rate.py` and `scripts/treatment.py`.
+the top of `scripts/update.py`. The CourtListener rate limits are set in `scripts/siteconfig.py`
+(`CL_PER_MINUTE`, `CL_PER_HOUR`, `CL_PER_DAY`, `CL_RATE_MARGIN`; not repository Variables) and
+explained at the top of `scripts/cl_rate.py`; the reverse-sweep budget (including
+`TREATMENT_PENDING_TRIES`, the per-citer re-sweep giveup) is documented at the top of
+`scripts/treatment.py`.
 
 ## Cost
 

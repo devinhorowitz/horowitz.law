@@ -26,6 +26,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import heartbeat  # noqa: E402
+import siteconfig  # noqa: E402
 import skill_authorities  # noqa: E402
 
 FAILS = []
@@ -75,16 +76,22 @@ def tree(root, skills):
 
 
 def heartbeat_code(path, alert_dir):
-    """heartbeat.skill_manifest_check() against the manifest at path (real clock), restoring after."""
-    saved = (heartbeat.SA_PATH, heartbeat.SA_ALERT_PATH, heartbeat.SA_DAYS)
+    """heartbeat.skill_manifest_check() against the manifest at path (real clock), restoring after.
+
+    Run as if the site were live, whatever siteconfig.DORMANT says today: while dormant the check is
+    skipped (exit 6) before it reads the file, and the question here is whether the check accepts
+    what the generator writes."""
+    saved = (heartbeat.SA_PATH, heartbeat.SA_ALERT_PATH, heartbeat.SA_DAYS, siteconfig.DORMANT)
     heartbeat.SA_PATH = path
     heartbeat.SA_ALERT_PATH = os.path.join(alert_dir, "sm.md")
     heartbeat.SA_DAYS = 90.0
+    siteconfig.DORMANT = ""
     try:
         with contextlib.redirect_stdout(io.StringIO()):
             return heartbeat.skill_manifest_check()
     finally:
-        heartbeat.SA_PATH, heartbeat.SA_ALERT_PATH, heartbeat.SA_DAYS = saved
+        (heartbeat.SA_PATH, heartbeat.SA_ALERT_PATH, heartbeat.SA_DAYS,
+         siteconfig.DORMANT) = saved
 
 
 def main():

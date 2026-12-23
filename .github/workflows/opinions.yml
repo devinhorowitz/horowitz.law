@@ -92,8 +92,15 @@ jobs:
       # the wrong place for the experiment on two counts: this job had its batch budgets cut
       # in the same window, so a quiet stretch could not say which change was responsible;
       # and it made the repo's most secret-bearing scheduled job the one carrying a weakened
-      # posture. The experiment now lives in reclaim-probe.yml, which holds no secrets, checks
-      # out nothing, and varies exactly one thing.
+      # posture. So it moved to a separate probe, reclaim-probe.yml: on an hourly cron, two
+      # 16-minute idle jobs that differed only in egress policy (911 runs, 2026-08-07 to 12-23,
+      # then deleted). It caught 43 kills, all on `block` and all between 08-13 and 09-06, and
+      # none on either arm in the 442 runs since, which span three active funnel weeks (no
+      # funnel job was reclaimed then either) and the dormant pause. The `block` arm also hung
+      # 20 times, 4 of them after 09-06 (the last on 12-01): no step recorded, no log uploaded,
+      # cancelled at the 25-minute timeout. The `audit` arm never failed. Whether enforcement
+      # still matters for long funnel jobs is open: if exit-143 kills or hangs come back after
+      # resuming, rerun the two arms in a probe like that one, not in this job.
       - name: Harden the runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -132,10 +139,7 @@ jobs:
           # Empty on a scheduled run, so the cadence is unchanged; '1' only when the
           # dispatch input above is ticked.
           OPINIONS_DEBUG: ${{ inputs.debug && '1' || '' }}
-          CL_PER_MINUTE: ${{ vars.CL_PER_MINUTE }}
-          CL_PER_HOUR: ${{ vars.CL_PER_HOUR }}
-          CL_PER_DAY: ${{ vars.CL_PER_DAY }}
-          CL_RATE_MARGIN: ${{ vars.CL_RATE_MARGIN }}
+          # The CourtListener REST limits are in scripts/siteconfig.py (CL_PER_*), not repo Variables.
           # No model pins here. They live in scripts/update.py, and the smell model in
           # scripts/siteconfig.py, so the value that runs is the value in review; the
           # OPINIONS_*_MODEL env vars stay one-run overrides for a manual dispatch. Pretriage

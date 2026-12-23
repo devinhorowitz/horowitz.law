@@ -19,7 +19,9 @@ Modes:
   --list (default)  Print the courts the registry monitors and their feed URLs.
                     Offline; no network.
 
-Env: COURTLISTENER_TOKEN (recommended; inherited via update.cl_get).
+Env: COURTLISTENER_TOKEN (sent by update.cl_get when set). Not needed here: the courts endpoint,
+     the only one this tool calls, answers anonymous requests, unlike the search, cluster and
+     opinion endpoints the pipeline needs the token for.
 """
 import os
 import sys

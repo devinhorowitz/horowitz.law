@@ -42,7 +42,8 @@ standard-library "queue" module, which pypdf imports during PDF extraction.)
 
 Env:
   ANTHROPIC_API_KEY      required (same secret as the daily pipeline)
-  COURTLISTENER_TOKEN    recommended (cluster/opinion/docket metadata lookups)
+  COURTLISTENER_TOKEN    required (the cluster/opinion/docket lookups are REST calls, which
+                         CourtListener refuses without a token)
   DRY_RUN=1              print the report and drafted cards; write nothing, open no PR
   QUEUE_RESOLVE_ONLY=1   resolve each line (cluster/court/text) and print; call no model
                          and change nothing -- a cheap way to validate the queue first

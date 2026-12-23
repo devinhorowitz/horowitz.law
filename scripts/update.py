@@ -33,7 +33,9 @@ Run from the repo root: `python scripts/update.py`. No third-party packages.
 
 Environment:
   ANTHROPIC_API_KEY        required
-  COURTLISTENER_TOKEN      optional (raises CourtListener rate limits)
+  COURTLISTENER_TOKEN      required. The court feeds and the storage PDFs need none, but the REST
+                           calls (search, clusters, opinions) refuse an anonymous request with 401,
+                           and cl_get stops the run on that as an auth failure (ConfigError).
   OPINIONS_MODEL           Tier 3 summarizer (default claude-opus-5)
   OPINIONS_TRIAGE_MODEL    Tier 2 full-read gate (default claude-sonnet-5). "" disables it.
   OPINIONS_SCREEN_MODEL    Tier 1 excerpt screen (default claude-haiku-4-5). "" disables it.
@@ -58,7 +60,8 @@ Environment:
   ANTHROPIC_STATUS         status-page preflight: on (log + skip on a confirmed API outage),
                            warn (log only), or off (no check). Default on. Fail-open on any error.
   ANTHROPIC_STATUS_URL     status summary endpoint (default https://status.claude.com/api/v2/summary.json)
-  CL_PER_MINUTE / CL_PER_HOUR / CL_PER_DAY / CL_RATE_MARGIN  CourtListener REST budget (see cl_rate.py)
+  CL_PER_MINUTE / CL_PER_HOUR / CL_PER_DAY / CL_RATE_MARGIN  one-run overrides of the CourtListener
+                           REST limits in siteconfig.py (see cl_rate.py)
 """
 import os, re, sys, json, time, html, datetime, io, copy, hashlib
 import cl_rate           # shared CourtListener REST budget (limits, pacing, defer)
@@ -3986,7 +3989,8 @@ def main():
     if not KEY:
         print("ERROR: ANTHROPIC_API_KEY is not set."); sys.exit(1)
     if not CL_TOKEN:
-        print("  ! warning: COURTLISTENER_TOKEN not set; CourtListener REST limits will be tighter.")
+        print("  ! warning: COURTLISTENER_TOKEN not set; the feeds still work, but CourtListener refuses "
+              "anonymous REST calls (HTTP 401), so the first one stops the run.")
 
     # PR_PATH holds the combined run body (DRY_RUN log / human-readable record); the two
     # lanes write their own bodies (AUTO_PR_PATH, REVIEW_PR_PATH). Guarantee the file exists

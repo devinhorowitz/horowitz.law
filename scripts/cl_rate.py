@@ -2,22 +2,23 @@
 """Single, durable source of truth for the CourtListener REST budget.
 
 CourtListener throttles its REST API on three concurrent limits, and the most
-restrictive one given recent traffic is what controls. The limits are per ACCOUNT,
-and the numbers have moved before (every authenticated user once got 5,000 per
-hour; the free tier later read 5 per minute, 50 per hour, 125 per day). This
-project's account currently allows 10 requests per minute, 100 per hour, and 250
-per day, and that allowance is SHARED with interactive use (the CourtListener MCP
-connector and hand research), not reserved for the workflows.
+restrictive one given recent traffic is what controls. The limits are per ACCOUNT
+(the one behind COURTLISTENER_TOKEN), and the numbers have moved before: every
+authenticated user once got 5,000 per hour, and this project's account read 10 per
+minute, 100 per hour and 250 per day for part of 2026. On 2026-12-23 it reported
+the free tier, 5 per minute, 50 per hour and 125 per day, with no membership. That
+allowance is SHARED with interactive use (the CourtListener MCP connector and hand
+research), not reserved for the workflows.
 
-The pacer's defaults below are older and lower: 5/50/125 times the 0.8 margin, so
-each process paces itself to 4 per minute, 40 per hour, and 100 per day. Those
-budgets are PER PROCESS. Nothing coordinates across workflows or with interactive
-use, so concurrent runs and same-day runs each spend from the one shared account
-allowance.
+The pacer aims at a fraction of each limit (the margin), so at the free tier and a
+0.8 margin each process paces itself to 4 per minute, 40 per hour, and 100 per
+day. Those budgets are PER PROCESS. Nothing coordinates across workflows or with
+interactive use, so concurrent runs and same-day runs each spend from the one
+shared account allowance.
 
-Because the numbers move, no script hardcodes one. The limits live here, every
-CourtListener call in a process routes through one shared pacer, and the pacer is
-a true rolling-window limiter:
+Because the numbers move, no script hardcodes one. The limits live in
+scripts/siteconfig.py, every CourtListener call in a process routes through one
+shared pacer here, and the pacer is a true rolling-window limiter:
 
   * it spaces calls under the per-minute burst limit,
   * it tracks calls in rolling minute, hour, and day windows and, when a window is
@@ -34,21 +35,25 @@ So one knob, the caller's wall-clock budget, decides defer-vs-drain. Nothing abo
 the backlog mechanism depends on the rate numbers, on branch protection, or on a
 personal access token.
 
-Configure with repo variables, all optional; an unset value falls back to the
-default below (the old free-tier numbers, not the account's current allowance):
+Configure in scripts/siteconfig.py, which says why each value is what it is and
+how to read the account's real limits:
 
-  CL_PER_MINUTE   requests per minute            (default 5)
-  CL_PER_HOUR     requests per hour              (default 50)
-  CL_PER_DAY      requests per day               (default 125)
-  CL_RATE_MARGIN  fraction of each limit to use  (default 0.8)
+  CL_PER_MINUTE   requests per minute
+  CL_PER_HOUR     requests per hour
+  CL_PER_DAY      requests per day
+  CL_RATE_MARGIN  fraction of each limit to use (clamped to 0.05..1.0)
 
-On a tier change, set the variables that changed; no code moves, and a higher
-limit simply drains a backlog faster.
+On a tier change, edit the numbers there; a higher limit simply drains a backlog
+faster. An environment variable of the same name overrides one run. They are not
+repository Variables, and no workflow passes them: a Variable left at an old tier
+would outrank the file silently and aim the pacer above the real allowance.
 
-Pure standard library, no imports of the project's own modules, so any script can
-depend on it without a cycle.
+Standard library plus siteconfig, which imports nothing of the project's own, so
+any script can depend on this without a cycle.
 """
 import os, re, time
+
+import siteconfig   # the limits and the margin; the env vars below override one run
 
 
 class RateBudgetExceeded(RuntimeError):
@@ -71,9 +76,10 @@ def _float_env(name, default):
         return default
 
 
-DEFAULTS = {"minute": 5, "hour": 50, "day": 125}
+DEFAULTS = {"minute": siteconfig.CL_PER_MINUTE, "hour": siteconfig.CL_PER_HOUR,
+            "day": siteconfig.CL_PER_DAY}
 SPAN = {"minute": 60.0, "hour": 3600.0, "day": 86400.0}
-MARGIN = min(max(_float_env("CL_RATE_MARGIN", 0.8), 0.05), 1.0)
+MARGIN = min(max(_float_env("CL_RATE_MARGIN", siteconfig.CL_RATE_MARGIN), 0.05), 1.0)
 
 _THROTTLE_RE = re.compile(r"(\d+)\s*/\s*(seconds?|sec|minutes?|min|hours?|hr|days?)", re.I)
 _WAIT_RE = re.compile(r"in\s+(\d+)\s+second", re.I)
