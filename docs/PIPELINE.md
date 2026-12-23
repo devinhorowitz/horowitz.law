@@ -104,7 +104,8 @@ more things. Discovery and dating cost no CourtListener REST call: they read the
 storage PDFs, and the court's site, which is why `opinions.yml` allows `www.gasupreme.gov:443`
 through harden-runner. The court moved its site from www.gasupreme.us to www.gasupreme.gov in
 December 2026 (the old pages and PDFs 404), so `GASUPREME_HOST` in `scripts/siteconfig.py`, the
-fallback in `official_ga.py`, and that allowlist entry all name the `.gov` host and move together.
+fallback in `official_ga.py`, and that allowlist entry all name the `.gov` host and move together
+(`scripts/test_ga_intake.py` fails if they drift apart).
 Text is fetched as for any other court, so a candidate with no PDF from the feed or the release
 page falls back to the REST text path.
 

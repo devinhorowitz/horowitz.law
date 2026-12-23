@@ -226,10 +226,25 @@ def test_release_page():
 def test_host():
     """One host, set in siteconfig. The court moved from www.gasupreme.us to www.gasupreme.gov in
     December 2026 and the old host's pages and PDFs 404, so a move must change siteconfig AND
-    official_ga's built-in fallback (used when siteconfig cannot be imported). The year pages link
-    their PDFs by relative href, so HOST also builds every official_url and release-entry url."""
+    official_ga's built-in fallback (used when siteconfig cannot be imported) AND opinions.yml's
+    harden-runner allowlist, which blocks every other host: a move that misses the allowlist fails
+    open without an error (PDF Decided: dating, no official links). The year pages link their PDFs
+    by relative href, so HOST also builds every official_url and release-entry url."""
     check("official_ga.HOST is siteconfig.GASUPREME_HOST", official_ga.HOST == siteconfig.GASUPREME_HOST.rstrip("/"),
           (official_ga.HOST, siteconfig.GASUPREME_HOST))
+    import urllib.parse
+    import yaml
+    wf = os.path.join(os.path.dirname(HERE), ".github", "workflows", "opinions.yml")
+    with open(wf, encoding="utf-8") as f:
+        doc = yaml.safe_load(f)
+    eps = set()
+    for job in (doc.get("jobs") or {}).values():
+        for step in job.get("steps") or []:
+            if "harden-runner" in (step.get("uses") or ""):
+                eps.update(((step.get("with") or {}).get("allowed-endpoints") or "").split())
+    allow = urllib.parse.urlsplit(siteconfig.GASUPREME_HOST).hostname + ":443"
+    check("opinions.yml's harden-runner allows the configured host, and no other gasupreme host",
+          sorted(e for e in eps if "gasupreme" in e) == [allow], sorted(eps))
     src = open(official_ga.__file__, encoding="utf-8").read()
     m = re.search(r'getattr\(_cfg, "GASUPREME_HOST", ""\) or "([^"]+)"', src)
     check("official_ga's fallback host matches siteconfig", bool(m) and m.group(1) == siteconfig.GASUPREME_HOST,
