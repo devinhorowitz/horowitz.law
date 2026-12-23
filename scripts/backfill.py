@@ -24,7 +24,8 @@ only REST calls are the cluster/opinion/docket metadata lookups (about three).
 
 Env:
   ANTHROPIC_API_KEY     required (same secret as the daily pipeline)
-  COURTLISTENER_TOKEN   recommended (cluster/opinion/docket metadata lookups)
+  COURTLISTENER_TOKEN   required (the search and the cluster/opinion/docket lookups are REST
+                        calls, which CourtListener refuses without a token)
   DRY_RUN=1             print the recall report and drafted cards; write nothing
   OPINIONS_SEED         optional override of the seed list, comma-separated
                         "cluster:court_id" pairs; court_id in {ga,gactapp,ca11,scotus}

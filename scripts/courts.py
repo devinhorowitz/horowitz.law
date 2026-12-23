@@ -19,7 +19,7 @@ Modes:
   --list (default)  Print the courts the registry monitors and their feed URLs.
                     Offline; no network.
 
-Env: COURTLISTENER_TOKEN (recommended; inherited via update.cl_get).
+Env: COURTLISTENER_TOKEN (required: CourtListener refuses anonymous REST calls; sent by update.cl_get).
 """
 import os
 import sys

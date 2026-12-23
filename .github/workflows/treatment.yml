@@ -104,11 +104,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           COURTLISTENER_TOKEN: ${{ secrets.COURTLISTENER_TOKEN }}
-          # CourtListener REST budget. Set these repo Variables on a tier change; unset = free-tier defaults in cl_rate.py.
-          CL_PER_MINUTE: ${{ vars.CL_PER_MINUTE }}
-          CL_PER_HOUR: ${{ vars.CL_PER_HOUR }}
-          CL_PER_DAY: ${{ vars.CL_PER_DAY }}
-          CL_RATE_MARGIN: ${{ vars.CL_RATE_MARGIN }}
+          # The CourtListener REST limits are in scripts/siteconfig.py (CL_PER_*), not repo Variables.
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
           # The run is bounded by this, by CL_PER_DAY, and by the job timeout. Override via the
           # TREATMENT_BUDGET_SEC repo Variable.

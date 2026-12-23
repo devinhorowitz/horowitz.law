@@ -130,10 +130,7 @@ jobs:
           # Empty on a scheduled run, so the cadence is unchanged; '1' only when the
           # dispatch input above is ticked.
           OPINIONS_DEBUG: ${{ inputs.debug && '1' || '' }}
-          CL_PER_MINUTE: ${{ vars.CL_PER_MINUTE }}
-          CL_PER_HOUR: ${{ vars.CL_PER_HOUR }}
-          CL_PER_DAY: ${{ vars.CL_PER_DAY }}
-          CL_RATE_MARGIN: ${{ vars.CL_RATE_MARGIN }}
+          # The CourtListener REST limits are in scripts/siteconfig.py (CL_PER_*), not repo Variables.
           # No model pins here. They live in scripts/update.py, and the smell model in
           # scripts/siteconfig.py, so the value that runs is the value in review; the
           # OPINIONS_*_MODEL env vars stay one-run overrides for a manual dispatch. Pretriage

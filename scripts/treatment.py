@@ -52,7 +52,8 @@ treatment_core.py (the shared flag model), and cl_rate.py (the REST budget).
 
 Env:
   ANTHROPIC_API_KEY        required
-  COURTLISTENER_TOKEN      recommended (citation search; raises the REST limit)
+  COURTLISTENER_TOKEN      required (the citation search is a REST call, and CourtListener answers
+                           an anonymous one with 401: every card's lookup fails, nothing is swept)
   TREATMENT_MODEL          classifier (default claude-sonnet-5)
   TREATMENT_LOOKBACK_DAYS  recent-citer window for already-swept cards (default 200)
   TREATMENT_PER_CARD       max new citers classified per card per run (default 6)
@@ -71,7 +72,8 @@ Env:
   TREATMENT_PENDING_TRIES  give up on an individually-failing citer after this many runs (default 4)
   TREATMENT_TEXT_WAIT_WEEKS  give up on a citer whose text never becomes available after this many
                            weeks of retrying (default 8); separate from PENDING_TRIES
-  CL_PER_MINUTE / CL_PER_HOUR / CL_PER_DAY / CL_RATE_MARGIN  REST budget (see cl_rate.py)
+  CL_PER_MINUTE / CL_PER_HOUR / CL_PER_DAY / CL_RATE_MARGIN  one-run overrides of the REST limits
+                           in siteconfig.py (see cl_rate.py)
   DRY_RUN=1                evaluate and print; write nothing, open no PR
   OPINIONS_DEBUG=1         verbose (inherited from update.py)
 
