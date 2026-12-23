@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Hermetic tests for models that THINK before they answer (no network, no API key, no model call).
 
-Opus 5 and Sonnet 5 -- today's pins for every role above the Haiku tier -- already run adaptive
-thinking by default; Haiku 5.5, the Haiku tier's successor, does too, and the newer Opus and Sonnet
-versions cannot turn it off. Three things in this repo have to hold for that, and each fails
-quietly (an empty verdict, a truncated one, or a paid golden check that comes back inconclusive),
-so each is pinned here against canned responses:
+Opus 5 and Sonnet 5 -- today's pins for every Opus and Sonnet role -- already run adaptive thinking
+by default, and Fable always thinks; Haiku 5.5, the Haiku tier's successor, thinks by default too,
+and Opus 5.5 and 5.6 and Sonnet 5.6 cannot turn it off. Three things in this repo have to hold
+for that, and each fails quietly (an empty verdict, a truncated one, or a paid golden check that
+comes back inconclusive), so each is pinned here against canned responses:
 
   1. READING. A response can begin with one or more `thinking` blocks (empty text by default) before
      the `text` block that carries the JSON answer. Both transports -- update.anthropic_json (sync)
@@ -17,7 +17,8 @@ so each is pinned here against canned responses:
      plus the answer, never again the answer-only 256 / 200 / 400.
   3. SHAPE. No request builder sends what the newer models or API version 2026-10-21 reject:
      temperature/top_p/top_k, a thinking config (disabled, or budget_tokens), a forced tool_choice,
-     or an assistant prefill as the last message.
+     or an assistant prefill as the last message. The scan bans the `thinking` and `tool_choice`
+     keys outright, not only their rejected forms (see REJECTED_KEYS).
 
   python scripts/test_thinking.py
 """
@@ -235,6 +236,10 @@ def test_output_budgets():
 # Request fields the newer models (Opus 5.5+/5.6, Sonnet 5.5/5.6, Haiku 5.5, Fable 5.x) or API version
 # 2026-10-21 reject with a 400: sampling parameters on every model under 2026-10-21; a thinking
 # config of disabled or budget_tokens; a forced tool_choice. None is sent today; this keeps it so.
+# The scan is stricter than those rules: it bans the `thinking` and `tool_choice` keys in any form,
+# because no builder needs either (the models that think do so by default, and every call wants a
+# plain JSON answer, not a tool call). Adding one is a decision to check against every pinned
+# model's rules, so it should fail here and be made on purpose, not slip in.
 REJECTED_KEYS = {"temperature", "top_p", "top_k", "thinking", "budget_tokens", "tool_choice"}
 
 

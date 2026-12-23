@@ -728,12 +728,12 @@ its default is the same as omitting it, so the requests behave exactly as they d
 setting existed. The Haiku roles ask for `low` but still send nothing, as before: Haiku 4.5 rejects
 the parameter, and `update.EFFORT_DOCUMENTED` lists it with no levels, so `with_effort` never sends
 it one (`test_effort` pins this). The `low` is staged for a repin to Haiku 5.5, which thinks by
-default and would otherwise run at its `medium` default; these are short classification calls. It
-is explicit because a default belongs to the model: the next Opus generation defaults to `medium`,
-and model-watch spent September 2026 judging it at `medium` against an incumbent at `high` and
-calling the gap a regression. The funnel tiers were pinned first; until the rest were, an Opus or
-Sonnet bump would have quietly moved the fidelity guards, the audits and the watch writers to the
-new model's default too.
+default and would otherwise run at its `medium` default; these are short classification calls.
+Every role's level is explicit because a default belongs to the model: the next Opus generation
+defaults to `medium`, and model-watch spent September 2026 judging it at `medium` against an
+incumbent at `high` and calling the gap a regression. The funnel tiers were pinned first; until the
+rest were, an Opus or Sonnet bump would have quietly moved the fidelity guards, the audits and the
+watch writers to the new model's default too.
 
 `update.with_effort` merges the level into any `output_config` a body already carries (so a future
 `format` or `task_budget` survives), returns the body unchanged when nothing is sent, and the batch

@@ -318,7 +318,7 @@ MODEL_EFFORT = {
 # a paid golden check of such a candidate into an inconclusive one.
 #   * Haiku 5.5 runs adaptive thinking by default; Haiku 4.5 does not think unless asked.
 #   * Opus 5 and Sonnet 5, today's pins for the recall audit and treatment, already run adaptive
-#     thinking by default, and the newer Opus and Sonnet versions cannot turn it off at all.
+#     thinking by default, and Opus 5.5 and 5.6 and Sonnet 5.6 cannot turn it off at all.
 # So each budget leaves room for thinking at its role's MODEL_EFFORT level plus the answer: 2048 for
 # the screens (effort "low"), 4096 for the recall audit and treatment (effort "high").
 #
