@@ -96,14 +96,18 @@ active court set, both without editing code.
 
 Every court is read from its CourtListener court feed, filtered by the since floor
 (`last_filed` minus 2 days). The Supreme Court of Georgia needs more than that. Since the
-2026-06-30 release, gasupreme.us prints release dates inside an `<h3>`, and juriscraper still
+2026-06-30 release, the court's site prints release dates inside an `<h3>`, and juriscraper still
 reads the first `<p>`, so CourtListener stamps every new release `date_filed` 2026-06-16. The
 floor dropped those opinions, and the 20 tied-date slots in `/feed/court/ga/` hid most of
 them, so the intake was dead from 06-30 until this fix. For `ga`, `update.py` now does four
 more things. Discovery and dating cost no CourtListener REST call: they read the free feeds,
-storage PDFs, and gasupreme.us, which is why `opinions.yml` allows `www.gasupreme.us:443`
-through harden-runner. Text is fetched as for any other court, so a candidate with no PDF
-from the feed or the release page falls back to the REST text path.
+storage PDFs, and the court's site, which is why `opinions.yml` allows `www.gasupreme.gov:443`
+through harden-runner. The court moved its site from www.gasupreme.us to www.gasupreme.gov in
+December 2026 (the old pages and PDFs 404), so `GASUPREME_HOST` in `scripts/siteconfig.py`, the
+fallback in `official_ga.py`, and that allowlist entry all name the `.gov` host and move together
+(`scripts/test_ga_intake.py` fails if they drift apart).
+Text is fetched as for any other court, so a candidate with no PDF from the feed or the release
+page falls back to the REST text path.
 
 - **Discovery by cluster id.** Each run lists every GA cluster above a high-water mark
   (`ga_high_water` in `opinions_state.json`) with the free search feed
@@ -158,7 +162,7 @@ from the feed or the release page falls back to the REST text path.
   (`~ ga re-scrape duplicate`). Rease 10975744 is one, a re-scrape of 10875591.
 
 The knobs are in the Supreme Court of Georgia section of `scripts/siteconfig.py`. About 35
-releases since 06-30 are on gasupreme.us but not in CourtListener at all, and this intake does
+releases since 06-30 are on the court's site but not in CourtListener at all, and this intake does
 not card them (render keys every card on a cluster id).
 
 ## The funnel

@@ -14,7 +14,7 @@ B.S. & M.S., Information Technology · Info-Sec & Healthcare IT · GPA 3.39 & 3.
 
 ## bar & court admissions
 
-[State Bar of Georgia](https://www.gabar.org/member-directory/?id=66828), No. 551617 (active since 2017) · All Georgia State and Superior Courts · [Court of Appeals of Georgia](https://www.gaappeals.gov/) · [Supreme Court of Georgia](https://www.gasupreme.us/) · U.S. District Court for the [Northern](https://www.gand.uscourts.gov/), [Middle](https://www.gamd.uscourts.gov/), and [Southern](https://www.gasd.uscourts.gov/) Districts of Georgia
+[State Bar of Georgia](https://www.gabar.org/member-directory/?id=66828), No. 551617 (active since 2017) · All Georgia State and Superior Courts · [Court of Appeals of Georgia](https://www.gaappeals.gov/) · [Supreme Court of Georgia](https://www.gasupreme.gov/) · U.S. District Court for the [Northern](https://www.gand.uscourts.gov/), [Middle](https://www.gamd.uscourts.gov/), and [Southern](https://www.gasd.uscourts.gov/) Districts of Georgia
 
 Section memberships: [E-Discovery & the Use of Technology](https://www.gabar.org/bar-communities/sections/view/E-Discovery-the-Use-of-Technology) · [General Practice & Trial Law](https://www.gabar.org/bar-communities/sections/General-Practice-Trial-Law) · [Insurance Law](https://www.gabar.org/bar-communities/sections/Insurance-Law)
 

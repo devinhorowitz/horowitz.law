@@ -302,14 +302,22 @@ MODEL_EFFORT = {
 }
 
 # ---- Supreme Court of Georgia intake --------------------------------------
-# Since the 2026-06-30 release gasupreme.us prints each release date inside an <h3>, and
+# Since the 2026-06-30 release the court's site prints each release date inside an <h3>, and
 # juriscraper's ga.py still reads the first <p> after the heading, so CourtListener stamps every
 # new Supreme Court of Georgia opinion date_filed 2026-06-16. The CourtListener court feed then
 # sorts them as old (the since floor drops them) and its 20 tied-date slots fill arbitrarily, so
 # most never appear there at all. update.py therefore enumerates GA clusters by cluster id on the
 # free /feed/search/ endpoint (no REST quota), above a high-water mark kept in
 # opinions_state.json (ga_high_water), and dates each one from the court's own release page.
-GASUPREME_HOST = "https://www.gasupreme.us"   # the court's site; the year index is <host>/<year>-opinions/
+#
+# The court moved its site from www.gasupreme.us to www.gasupreme.gov in December 2026 (the link
+# checker first saw the old PDFs fail on 2026-12-07). Checked 2026-12-23: the .us root 301s to
+# .gov, while the old /<year>-opinions/ pages and opinion PDFs 404 on .us and serve 200 at the same
+# paths on .gov. The year pages link their PDFs by relative href, so this host also builds every
+# official_url official_ga.py writes. opinions.yml's harden-runner allowlist must name the same
+# host, or the intake fails open: PDF Decided: dating, no official links, and REST text for a
+# cluster only the search feed carried.
+GASUPREME_HOST = "https://www.gasupreme.gov"  # the court's site; the year index is <host>/<year>-opinions/
 GA_BOGUS_DATE_FILED = "2026-06-16"            # CourtListener's stuck date_filed; a card is never auto-published on it unverified
 GA_BACKLOG_PER_RUN = 8          # never-seen GA clusters below the since floor admitted per run, oldest cluster id first; the rest wait
 GA_BACKLOG_MAX_TRIES = 3        # runs in which an admitted cluster was actually evaluated and failed (no text after a real fetch, an

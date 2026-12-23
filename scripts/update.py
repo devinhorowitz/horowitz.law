@@ -82,7 +82,7 @@ import treatment_core  # shared treatment-flag model (the forward escalation wri
 import skill_alert     # alert-out: extend the treats watch-list to skill-relied authorities
 import safeio          # crash-safe atomic writes
 import jurisdictions   # per-jurisdiction court config (court map, labels, patterns)
-import official_ga     # resolves a scotga card's official gasupreme.us opinion PDF (fail-open)
+import official_ga     # resolves a scotga card's official gasupreme.gov opinion PDF (fail-open)
 import review_store     # two-lane routing: stages held cases, tracks the pending-review ledger
 import fable_review     # senior Fable review of held cases (advisory, or clears confident false positives)
 
@@ -1361,7 +1361,7 @@ def _pdf_ok(text):
 
 def pdf_text(pdf_url, deadline=None):
     """Extract opinion text from an opinion PDF: the enclosure on storage.courtlistener.com, or, for
-    a Supreme Court of Georgia candidate, the court's own PDF on www.gasupreme.us (the release page's
+    a Supreme Court of Georgia candidate, the court's own PDF on www.gasupreme.gov (the release page's
     link, set by _ga_resolve when the search feed gave no enclosure). Either is a static file, so it
     needs no token and does not draw on the CourtListener REST daily rate limit. Returns cleaned
     text, or "" on any failure (missing or non-http url, download error, image-only PDF, or pypdf
@@ -2747,7 +2747,7 @@ def _select_candidates(results, since, today, have, seen, pending_review, redraf
     count below is unit-testable. Returns (cand, floor_dropped): the feed items to evaluate, in feed order, and
     {court_id: n} of NEVER-SEEN items the since floor dropped, largest first. The count is logging
     only; it changes nothing that is selected. It exists because the floor drops silently: juriscraper
-    stamps every new gasupreme.us release 2026-06-16, so ~15 unseen Supreme Court of Georgia items
+    stamps every new Supreme Court of Georgia release 2026-06-16, so ~15 unseen items from that court
     fell under the floor every run for three months with no log line. An item already carded, seen
     or held never reaches the floor check, so every count here is a case the pipeline never looked at.
 
@@ -2778,19 +2778,19 @@ def _select_candidates(results, since, today, have, seen, pending_review, redraf
 
 
 # ---- Supreme Court of Georgia intake ------------------------------------------------------------
-# Since the 2026-06-30 release gasupreme.us prints each release date inside an <h3>, and juriscraper
-# still reads the first <p> after the heading, so CourtListener stamps every new Supreme Court of
-# Georgia opinion date_filed 2026-06-16. The funnel lost them two ways: the since floor dropped the
-# ones the 20-entry /feed/court/ga/ carried, and most never reached that feed at all, because 20
-# tied-date slots fill arbitrarily. So, for GA only:
+# Since the 2026-06-30 release the court's site (gasupreme.gov, formerly gasupreme.us) prints each
+# release date inside an <h3>, and juriscraper still reads the first <p> after the heading, so
+# CourtListener stamps every new Supreme Court of Georgia opinion date_filed 2026-06-16. The funnel
+# lost them two ways: the since floor dropped the ones the 20-entry /feed/court/ga/ carried, and
+# most never reached that feed at all, because 20 tied-date slots fill arbitrarily. So, for GA only:
 #   A. discovery does not depend on the date: every run lists GA clusters above a high-water mark
 #      (opinions_state.json ga_high_water) by cluster-id range on the free search feed;
 #   B. each GA candidate is re-dated from the court's own release page (official_ga.release_index),
 #      falling back to the opinion's "Decided:" line, with CourtListener's date kept for audit;
 #   C. never-seen clusters the since floor would drop are admitted GA_BACKLOG_PER_RUN at a time,
 #      oldest first, and the mark never passes one that is still waiting or unresolved;
-#   D. discovery and dating cost no CourtListener REST call: feeds, storage PDFs, and gasupreme.us
-#      only (opinions.yml must allow www.gasupreme.us). Text is fetched as for any court: a candidate
+#   D. discovery and dating cost no CourtListener REST call: feeds, storage PDFs, and gasupreme.gov
+#      only (opinions.yml must allow www.gasupreme.gov). Text is fetched as for any court: a candidate
 #      with no PDF from the feed or the release page falls back to the REST text path.
 # A re-scrape (a second cluster for a docket already seen or carded) is skipped and marked seen.
 GA_CL = "ga"                                             # CourtListener's id for the Supreme Court of Georgia
@@ -3094,7 +3094,7 @@ _GA_INDEX_WARNED = []   # set once per process (one run), so the release-index w
 
 
 def _ga_release_index(years):
-    """The gasupreme.us release index for each year in `years`, merged (a newer year's entry wins a
+    """The gasupreme.gov release index for each year in `years`, merged (a newer year's entry wins a
     docket clash). Fails open to {}, but never quietly: when the merged index is empty, or a year
     page failed to fetch or parse, one loud line per run says so, because every GA candidate is then
     dated from its PDF's Decided: line alone (and one without it is held for review)."""
@@ -3141,7 +3141,7 @@ def _ga_name_guesses(name, idx, not_before, limit):
 def _ga_resolve(r, ga, text=None):
     """Find a GA candidate's docket and official release date, without CourtListener REST. Mutates r:
     docketNumber (every docket of the opinion), dateFiled (the official date), cl_dateFiled
-    (CourtListener's original, kept for audit), and pdf_url (the gasupreme.us PDF when the search feed
+    (CourtListener's original, kept for audit), and pdf_url (the gasupreme.gov PDF when the search feed
     gave none). `ga` carries idx (the release index), known (seen | carded | held cluster ids),
     deadline, today, and a stats Counter.
 
@@ -3187,7 +3187,7 @@ def _ga_resolve(r, ga, text=None):
     ent = next((idx[d] for d in dockets if d in idx), None)
     date, source = "", ""
     if ent:
-        date, source = ent["date"], "gasupreme.us"
+        date, source = ent["date"], "gasupreme.gov"
         if not r.get("pdf_url"):
             r["pdf_url"] = ent["url"]       # the court's own PDF: free, and spares the REST text fallback
     elif text:
@@ -4307,7 +4307,7 @@ def main():
             reasons.append("empty synopsis or reason")
         if r.get("_ga_unverified"):
             reasons.append("official release date unverified: CourtListener dates every Supreme Court of "
-                           "Georgia release since 2026-06-30 as %s, and neither gasupreme.us nor the "
+                           "Georgia release since 2026-06-30 as %s, and neither gasupreme.gov nor the "
                            "opinion's Decided: line gave a date" % entry["date"])
         if reasons:
             flagged.append((entry["name"], reasons))
