@@ -352,7 +352,7 @@ It is never a repo Variable: the value that runs is the value in review.
   gated workflow has the box. diagnose has none (it is not dispatchable).
 - **What keeps running**, all free: ci, ruff, CodeQL, render-sync (the rolling window, the footer
   year, the `security.txt` renewal), automerge, links, lighthouse, the watchdog, review-veto and
-  review-apply, alert (by hand), reclaim-probe, Dependabot, and:
+  review-apply, alert (by hand), Dependabot, and:
   - **the keepalive**, maintain.yml's own `keepalive` job, which needs nothing and is gated by
     nothing. While dormant it is the only repository activity, and so the only thing stopping
     GitHub from disabling every scheduled workflow after 60 days.

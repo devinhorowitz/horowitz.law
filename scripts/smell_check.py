@@ -71,13 +71,13 @@ DRY_RUN = os.environ.get("DRY_RUN", "") in ("1", "true", "True", "yes")
 # The old value carried the comment "kept under the workflow's 30-min watchdog so progress
 # persists, never a kill". That was wrong, and Monday proved it: run 32738308741 was killed at
 # 18.4 minutes -- inside both the 20-minute budget and the 30-minute timeout -- by hosted-runner
-# reclamation (the exit-143 shape reclaim-probe.yml studies: the step concludes `failure`, every
+# reclamation (the exit-143 shape the reclaim probe studied: the step concludes `failure`, every
 # later step is stamped within the same second, `Post Harden the runner` is skipped, the job ends
 # `Complete job: success`). Reclamation does not respect either limit, because it is not a timeout.
 #
 # What that costs is WORK, not data: select_records skips anything already carrying a verdict, so
 # a killed run simply re-audits the same records next time. The loss is the model spend for the
-# chunks it had finished and a week until the next Monday cron. The probe's reading is that
+# chunks it had finished and a week until the next Monday cron. The probe's reading was that
 # reclamation is a hazard that scales with exposure rather than a duration cliff, so halving the
 # run halves both the chance of being hit and the work forfeited when it happens.
 #

@@ -158,24 +158,23 @@ def test_relaxed_egress_is_justified_and_marked_temporary():
           not unjustified, str(unjustified))
     check("a relaxed workflow that is not one of the two permanent crawlers is marked TEMPORARY",
           not untemporary, str(untemporary))
-    # reclaim-probe.yml is parameterised (`${{ matrix.egress }}`), not relaxed: one arm is
-    # block, the other audit, and that contrast IS the experiment. It still has to explain
-    # itself and carry TEMPORARY, which the checks above enforce -- a probe that outlives its
-    # question is the same problem as a forgotten policy change.
+    # A parameterised policy (`${{ matrix.egress }}`) counts as relaxed too: the reclaim-probe
+    # experiment ran one arm on block and one on audit, explained itself and carried TEMPORARY,
+    # and was deleted once it had answered what it could (opinions.yml records the result).
     check("the relaxed/parameterised set is still just the two crawlers plus marked experiments",
-          set(relaxed) <= {"links.yml", "lighthouse.yml", "opinions.yml", "reclaim-probe.yml"},
+          set(relaxed) <= {"links.yml", "lighthouse.yml", "opinions.yml"},
           str(sorted(relaxed)))
 
 
 def test_no_step_backgrounds_a_process():
     """A `run:` step must not leave a process running after its script exits.
 
-    Found the hard way. reclaim-probe.yml streamed the runner's diagnostics with
-    `tail -F | grep | sed &`, and the orphaned pipeline hung the job twice: the script
-    finished its loop, but the step never concluded, the post-step stayed `pending`, the
-    job was killed at timeout + the 5-minute grace, and no log was ever uploaded. The
-    surviving arm's log shows the runner having to reap them by hand --
-    "Terminate orphan process: (bash) (tail) (grep)".
+    Found the hard way. reclaim-probe.yml, a runner-reclamation experiment since deleted,
+    streamed the runner's diagnostics with `tail -F | grep | sed &`, and the orphaned
+    pipeline hung the job twice: the script finished its loop, but the step never concluded,
+    the post-step stayed `pending`, the job was killed at timeout + the 5-minute grace, and
+    no log was ever uploaded. The surviving arm's log shows the runner having to reap them
+    by hand -- "Terminate orphan process: (bash) (tail) (grep)".
 
     Two reasons that is worth a standing check rather than a one-time fix. A backgrounded
     process inherits the step's stdout, so the step cannot finish until it closes; and in

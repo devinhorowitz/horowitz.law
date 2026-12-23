@@ -90,8 +90,13 @@ jobs:
       # the wrong place for the experiment on two counts: this job had its batch budgets cut
       # in the same window, so a quiet stretch could not say which change was responsible;
       # and it made the repo's most secret-bearing scheduled job the one carrying a weakened
-      # posture. The experiment now lives in reclaim-probe.yml, which holds no secrets, checks
-      # out nothing, and varies exactly one thing.
+      # posture. So it moved to a separate probe, reclaim-probe.yml: on an hourly cron, two
+      # 16-minute idle jobs that differed only in egress policy (902 runs, 2026-08-07 to 12-23,
+      # then deleted). It caught 43 kills, all on `block` and all between 08-13 and 09-06, and
+      # none on either arm in the 442 runs since, which span three active funnel weeks (no
+      # funnel job was reclaimed then either) and the dormant pause. Whether enforcement still
+      # matters for long funnel jobs is open: if exit-143 kills come back after resuming, rerun
+      # the two arms in a probe like that one, not in this job.
       - name: Harden the runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:

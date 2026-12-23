@@ -413,7 +413,7 @@ def test_reclamation_exposure():
     reclamation is not a timeout and respects neither limit. It cost that run's model spend and a
     week until the next Monday cron, though no data (select_records re-picks anything un-stamped).
 
-    1. BUDGET bounds the exposure. The probe reads reclamation as a hazard that scales with
+    1. BUDGET bounds the exposure. The probe read reclamation as a hazard that scales with
        exposure rather than a duration cliff, so a shorter run is hit less often AND forfeits less
        when it is hit. Pinned at most 900 so a revert to 1200 fails here.
     2. The workflow must commit and file suspects on always(). smell_check rewrites the log after
