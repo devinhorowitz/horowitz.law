@@ -649,8 +649,10 @@ Thirteen workflows under `.github/workflows/`:
 - `ci.yml`, `ruff.yml`, `links.yml`, and `lighthouse.yml` are the guards: a compile-and-import
   smoke test with a render-idempotency check, the linter, link-rot, and a performance budget.
 - `maintain.yml` is the daily housekeeping: a keepalive commit, court-registry validation, the
-  golden regression check, and a budget-gated re-validation of a rotating slice of published cards
-  that re-runs both per-card guards (fidelity and completeness) against each card's own opinion.
+  golden regression check (memoized: a recent pass is reused, and the set runs for real at least
+  every `siteconfig.GOLDEN_CANARY_DAYS` days), and a budget-gated re-validation of a rotating slice
+  of published cards that re-runs both per-card guards (fidelity and completeness) against each
+  card's own opinion, batched at half price (`siteconfig.MAINTAIN_BATCH`).
 
 Every workflow that touches the network runs under Harden-Runner in block mode: each job declares
 the exact hosts it may reach and the runner blocks the rest, so a compromised dependency cannot
@@ -762,6 +764,12 @@ Only clean model answers judged against the labels are remembered: if any call e
 transport error, a refusal, a max_tokens truncation or unparseable output, `golden_check` exits 4
 (inconclusive), stores nothing, and the workflow files it as an infrastructure failure, not a
 regression. The memo commit is pushed with the default token, so it triggers no CI run.
+
+`maintain` (daily) runs the same `check` on the production pins through the same memo, kept in its
+own `maintain_state.json`, with a canary: only a pass is reused, and only while it is younger than
+`siteconfig.GOLDEN_CANARY_DAYS` (7) days. A remembered regression is checked again on the next run,
+and a pass is re-earned weekly, because the key fingerprints what is sent, not what the API returns
+for it.
 
 ## Test it before trusting the schedule
 
