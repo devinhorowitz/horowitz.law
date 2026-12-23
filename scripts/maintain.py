@@ -6,8 +6,11 @@ self-healing work. Ingestion always wins. Two pieces:
 
   1. The golden regression check (CourtListener-free): re-runs the real screen and
      triage tiers against cached opinion text and reports any keeper that would now be
-     dropped, or any control that would now be kept. It costs no CourtListener calls,
-     so it runs every time, as a standing tripwire for a prompt or model change.
+     dropped, or any control that would now be kept. It costs no CourtListener calls and is
+     a standing tripwire for a prompt or model change, but it is memoized: a run on which
+     nothing the check sends has changed reuses the last real PASS (golden_check's memo, in
+     maintain_state.json), and a real run is forced once that pass is
+     siteconfig.GOLDEN_CANARY_DAYS old or the last real run regressed. See golden().
 
   2. A rotating re-validation of already-published cards (the budget-gated trickle):
      re-runs the independent cross-check and completeness check on a small, date-rotated
@@ -41,7 +44,7 @@ import datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import update          # production cross-check, text fetch, paths, model config
 import cl_rate         # shared CourtListener REST budget (same singleton update uses)
-import batch           # Message Batches transport (used only when MAINTAIN_BATCH is set)
+import batch           # Message Batches transport for the re-validation (BATCH below, on by default)
 import golden_check    # the regression guard; reused so it tests what the funnel runs
 import siteconfig      # repo-owned config: the senior-review switch lives there, not in the Actions UI
 import fable_review    # senior review of a flagged PUBLISHED card (advisory; never suppresses a flag)
@@ -78,12 +81,30 @@ FINDING_MARKER = "MAINTENANCE_FINDING=1"
 _MR = os.environ.get("OPINIONS_MAINT_REVIEW", "").strip().lower()
 MAINT_REVIEW = (_MR in ("1", "on", "true", "yes")) if _MR else bool(siteconfig.MAINT_REVIEW)
 FETCH_SEC = int(os.environ.get("OPINIONS_MAINT_FETCH_SEC", "180"))  # per-run wall-clock budget for the slice's fetches; a full window or 429 defers the rest
-# Route the slice's guard calls through the 50%-priced Batch API. The "on" fallback below applies
-# only when MAINTAIN_BATCH is absent from the environment, i.e. a local run. maintain.yml always
-# sets it, to '' unless the repo Variable is set, and '' parses as off -- so the scheduled run takes
-# the SYNCHRONOUS path, and revalidate() is the live code, not _revalidate_batch(). Set
-# MAINTAIN_BATCH=1 to batch, or MAINTAIN_BATCH=0 to force the synchronous path locally.
-BATCH     = os.environ.get("MAINTAIN_BATCH", "on").strip().lower() in ("1", "true", "yes", "on")
+# Route the slice's guard calls through the 50%-priced Batch API (_revalidate_batch) instead of
+# the synchronous consensus guards (revalidate). THE VALUE LIVES IN siteconfig.MAINTAIN_BATCH, on,
+# for the reason MAINT_REVIEW's does: it was a repo Variable that maintain.yml passed through as ''
+# when unset, so the scheduled run was synchronous and the real setting showed only in the Actions
+# UI. maintain.yml no longer sets it. MAINTAIN_BATCH in the environment overrides for one run, in
+# both directions: 1/on/true/yes batches, any other non-empty value (0, off) is synchronous.
+_MB = os.environ.get("MAINTAIN_BATCH", "").strip().lower()
+BATCH     = (_MB in ("1", "true", "yes", "on")) if _MB else bool(siteconfig.MAINTAIN_BATCH)
+# The golden check's memo and its canary. A remembered PASS is reused while it is younger than
+# GOLDEN_CANARY_DAYS days; a regression, an older pass or a changed key (a model, prompt, effort or
+# golden-set change) runs the set for real. 0 runs it every time. The value lives in
+# siteconfig.GOLDEN_CANARY_DAYS; OPINIONS_GOLDEN_CANARY_DAYS overrides for one run. The memo is
+# its own file, not model-watch's model_watch_state.json: model-watch judges candidates and keeps a
+# regression for good, this judges the production pins and never reuses one, and two workflows
+# copying one file onto main would overwrite each other. maintain.yml commits it.
+_GC = os.environ.get("OPINIONS_GOLDEN_CANARY_DAYS", "").strip()
+GOLDEN_CANARY_DAYS = int(_GC) if _GC else int(siteconfig.GOLDEN_CANARY_DAYS)
+GOLDEN_MEMO_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                "maintain_state.json")
+GOLDEN_MEMO_DOC = ("The daily maintenance golden check's remembered verdicts (scripts/maintain.py, "
+                   "golden()), keyed like model_watch_state.json by a fingerprint of the models, "
+                   "prompts, max_tokens, effort and golden set. Only a pass younger than "
+                   "siteconfig.GOLDEN_CANARY_DAYS is reused. Written by maintain.py and committed "
+                   "by the maintain workflow; safe to delete (the next run checks for real).")
 # Wall-clock budget to wait on the guard batch before deferring the slice. MUST fit the workflow
 # timeout (30 min): the golden check + court/feed checks + the FETCH_SEC fetches run first, so this
 # leaves comfortable margin. A tiny <=6-request batch almost always ends in a few minutes; on the
@@ -269,8 +290,18 @@ def revalidate(cards):
     return flags, checked, deferred, undecided
 
 
+def _batch_config_error(e):
+    """Whether a batch.BatchError is an operator-fixable failure (a rejected key, or a credit or
+    billing refusal) rather than a transient one. The same statuses and wording that
+    update.anthropic_json turns into ConfigError on the synchronous path; anything else (a
+    transport failure, a 5xx after retries, another 4xx) still defers the slice."""
+    if e.status in (401, 403):
+        return True
+    return e.status == 400 and any(s in str(e).lower() for s in ("credit", "billing", "balance"))
+
+
 def _revalidate_batch(cards):
-    """Batch variant of revalidate (MAINTAIN_BATCH=1). Same (flags, checked, deferred,
+    """Batch variant of revalidate (BATCH, on by default). Same (flags, checked, deferred,
     undecided) contract and the same rotating slice, text fetch, defer-on-rate-budget, per-guard
     labeling, and undecided rule -- only the model calls change: instead of a synchronous
     cross-check and completeness per card, it fetches all the slice's texts, submits every guard
@@ -319,6 +350,12 @@ def _revalidate_batch(cards):
               % e.batch_id)
         return flags, checked, deferred + len(picked), undecided
     except batch.BatchError as e:
+        if _batch_config_error(e):
+            # The synchronous path re-raises update.ConfigError, so a bad key or an empty balance
+            # fails the run and files the maintenance issue. Deferring it here instead would turn
+            # that into a green run, and with the batch path on by default and the golden check
+            # memoized (no model call on most days), nothing else in this job would notice.
+            raise update.ConfigError(str(e)) from e
         print("  . maintenance guard batch failed (%s); deferring the slice" % e)
         return flags, checked, deferred + len(picked), undecided
 
@@ -378,16 +415,34 @@ def completeness(cards):
     return issues
 
 
+def golden():
+    """The golden regression check through golden_check's memo, with a canary. Returns 0 (clean)
+    or 1 (a keeper would now drop, or a control would now keep), like golden_check.check().
+
+    It used to call check() every day, a screen, pretriage and triage call for each of the ~30
+    golden cases, for the same answer: nothing it depends on had changed. Now a remembered PASS
+    under the same key -- the request bodies the check sends (model ids, prompts, max_tokens,
+    effort) and the golden set -- is reused with no model calls, and a real run happens when the
+    key changes, when the last real run regressed (never reused as a pass), and once the pass is
+    GOLDEN_CANARY_DAYS old, which still catches a change the key cannot see (the same model id
+    served differently, or a change in how update.py reads an answer) within a week. A real run's
+    verdict, pass or regression, is written to GOLDEN_MEMO_PATH for maintain.yml to commit. A
+    ConfigError or a crash in the check propagates exactly as before: nothing is remembered, and
+    the run fails as an error."""
+    return golden_check.run_memoized("check", golden_check.check, path=GOLDEN_MEMO_PATH,
+                                     canary_days=GOLDEN_CANARY_DAYS, doc=GOLDEN_MEMO_DOC)
+
+
 def main():
     if not update.KEY:
         print("ERROR: ANTHROPIC_API_KEY is not set.")
         sys.exit(1)
 
-    # 1. Golden regression check (CourtListener-free). Runs every time. It writes its
-    #    own run-summary section and returns 0 (clean) or 1 (a keeper would now drop or
-    #    a control would now keep).
+    # 1. Golden regression check (CourtListener-free), memoized with a canary (see golden()).
+    #    It writes its own run-summary section and returns 0 (clean) or 1 (a keeper would now
+    #    drop or a control would now keep).
     print("== golden regression check ==")
-    gc_rc = golden_check.check()
+    gc_rc = golden()
 
     # 1b. Card completeness scan (CourtListener-free, runs every time). Catches a published
     #     card that lost a required field, or carries an empty areas/dockets list or a bad date.

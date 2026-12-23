@@ -3,9 +3,10 @@ name: opinions-maintenance
 # Budget-gated maintenance for the opinions funnel, with the repo keepalive and the
 # court-registry check folded in: this one daily workflow replaces the former keepalive.yml
 # and validate-courts.yml. Daily, off-peak, self-gating. It runs the CourtListener-free
-# golden regression check and, only with comfortable CourtListener headroom, re-validates
-# a small rotating slice of published cards (maintain.py writes nothing; findings go to a
-# tracking issue). The keepalive marker commit is its OWN job, with no dependency on the
+# golden regression check (memoized, with a weekly canary: siteconfig.GOLDEN_CANARY_DAYS) and,
+# only with comfortable CourtListener headroom, re-validates a small rotating slice of published
+# cards (maintain.py writes only the golden memo, maintain_state.json, which this commits; findings
+# go to a tracking issue). The keepalive marker commit is its OWN job, with no dependency on the
 # maintenance job and no dormant gate, so the repo stays active and GitHub does not
 # auto-disable the scheduled workflows after 60 days, even on a day maintenance surfaces a
 # finding or the site is dormant (when it is the only repository activity left).
@@ -25,7 +26,7 @@ on:
         default: false
 
 permissions:
-  contents: write         # the keepalive marker commit; maintain.py itself still writes nothing
+  contents: write         # the keepalive marker commit, and the golden memo (maintain_state.json)
   issues: write           # maintenance findings issue + the court-registry drift flag
 
 concurrency:
@@ -225,6 +226,7 @@ jobs:
         run: echo "::notice title=Feed-shape::No feed entries to assess (empty or unreachable, exit 4); not drift, will retry next run."
 
       - name: Run maintenance
+        id: maint
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           COURTLISTENER_TOKEN: ${{ secrets.COURTLISTENER_TOKEN }}
@@ -234,11 +236,11 @@ jobs:
           # Reserve and slice are repo-variable tunable; defaults are conservative.
           OPINIONS_MAINT_RESERVE: ${{ vars.OPINIONS_MAINT_RESERVE || '50' }}
           OPINIONS_MAINT_SLICE: ${{ vars.OPINIONS_MAINT_SLICE || '3' }}
-          # Route the slice's guards through the 50%-priced Batch API. Off by default; set the
-          # repo Variable MAINTAIN_BATCH=1 to enable. The wait budget is capped at 1200s so the
-          # in-run poll finishes well inside this job's 30-minute timeout; on a longer batch the
-          # slice defers and the next daily run collects it, so nothing is lost.
-          MAINTAIN_BATCH: ${{ vars.MAINTAIN_BATCH || '' }}
+          # The slice's guards go through the 50%-priced Batch API: scripts/siteconfig.py
+          # MAINTAIN_BATCH, on. Deliberately not set here, so the config file decides. The wait
+          # budget is capped at 1200s so the in-run poll finishes well inside this job's 30-minute
+          # timeout; on a longer batch the slice defers and the next daily run collects it, so
+          # nothing is lost.
           OPINIONS_MAINT_BATCH_SEC: ${{ vars.OPINIONS_MAINT_BATCH_SEC || '1200' }}
         # Capture stdout as well as streaming it, so the failure step can put the ACTUAL
         # finding in the issue body. maintain.py exits 1 to mean "a person should look" --
@@ -253,14 +255,39 @@ jobs:
           set -o pipefail
           python scripts/maintain.py 2>&1 | tee ./maintain-out.txt
 
+      # Persist the golden memo, so the next run can reuse today's verdict instead of paying for
+      # the set again. maintain.py rewrites maintain_state.json only on a real run (a new key, a
+      # canary, or a re-check after a regression); a remembered pass leaves it untouched and this
+      # commits nothing. always(): a verdict reached before a card flag failed the step above is
+      # still kept. Bookkeeping, so it goes straight to main like the keepalive, and its message
+      # carries the same skip token the repo's other state commits do: the file is not in public/,
+      # so a Cloudflare Pages build on it would publish nothing. The push uses the default token,
+      # which starts no workflow anyway. Nothing else in this job edits a tracked file (the alert
+      # bodies are gitignored, maintain-out.txt is untracked), so the rebase in push_main.sh has
+      # only this one commit to carry, and this job is the file's only writer (one concurrency
+      # group), so the rebase cannot conflict.
+      - name: Record the golden verdict on main
+        if: always() && steps.maint.outcome != 'skipped'
+        run: |
+          if [ -z "$(git status --porcelain -- maintain_state.json)" ]; then
+            echo "golden memo unchanged (a remembered verdict, or no verdict reached); nothing to record"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add maintain_state.json
+          git commit -m "maintain: record the golden-check verdict [skip ci]"
+          bash scripts/push_main.sh
+
       # A one-glance record of the daily chore on the run page: the court-registry outcome (from
-      # the validate step's exit code), the feed shape, and that the golden cross-check ran. The
-      # keepalive job writes its own line.
+      # the validate step's exit code), the feed shape, and whether the golden check ran for real
+      # or reused a remembered pass. The keepalive job writes its own line.
       - name: Run summary
         if: success()
         env:
           CODE: ${{ steps.courts.outputs.code }}
           FEED: ${{ steps.feed.outputs.code }}
+          GOLDEN: ${{ steps.maint.outputs.memo_check }}
         run: |
           case "$CODE" in
             0) reg="clean" ;;
@@ -274,12 +301,17 @@ jobs:
             4) feed="no entries to assess (empty/unreachable)" ;;
             *) feed="unknown (exit ${FEED:-?})" ;;
           esac
+          case "$GOLDEN" in
+            hit) golden="remembered pass reused, no model calls (siteconfig.GOLDEN_CANARY_DAYS)" ;;
+            miss) golden="ran for real; verdict recorded" ;;
+            *) golden="ran" ;;
+          esac
           {
             echo "## Daily maintenance"
             echo ""
             echo "- Court registry: $reg"
             echo "- Feed shape: $feed"
-            echo "- Golden cross-check: ran"
+            echo "- Golden check: $golden"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report maintenance findings

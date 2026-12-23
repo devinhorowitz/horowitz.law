@@ -202,6 +202,34 @@ KEEPALIVE_MAX_AGE_HOURS = 96
 # choice someone makes deliberately. Override for one run with OPINIONS_MAINT_REVIEW=on.
 MAINT_REVIEW = False
 
+# Route the maintenance re-validation's guard calls (the fidelity cross-check and the completeness
+# check on the daily rotating slice, scripts/maintain.py) through the 50%-priced Batch API. It used
+# to be a repo Variable that defaulted to off, so the daily slice ran synchronously at full price
+# and the real setting was visible only in the Actions UI. On, because the trade suits a check
+# whose flags a person reviews: a batched guard is one grounded attempt (a flag must still quote
+# the text it faults, update.guard_verdict) without the synchronous majority-of-N re-asks, so a
+# single grounded flag stands where the synchronous path would have asked again. It leans toward
+# surfacing a flag, though one read can also clear a card a majority would have flagged; the slice
+# rotates, so every card is read again later. A batch that misses its wait budget
+# (OPINIONS_MAINT_BATCH_SEC) defers the slice to the next run; nothing is stamped clean unread.
+# A rejected key or an empty balance on the submit still fails the run, as on the synchronous
+# path. Override for one run with MAINTAIN_BATCH=0 (synchronous) or MAINTAIN_BATCH=1.
+MAINTAIN_BATCH = True
+
+# How many days maintenance may reuse a remembered PASS of the golden regression check before it
+# pays for a real run again (the canary). maintain.yml re-ran the whole golden set every day -- a
+# screen, pretriage and triage call for each of its ~30 cases, by the December 2026 estimate the
+# largest line of a normal month -- for the same answer, because nothing it depends on had
+# changed. It now asks golden_check's memo first: the verdict is keyed by a fingerprint of every
+# request body the check sends (model ids, prompts, max_tokens, effort) and the golden set itself,
+# so any change there is a different key and is judged on the next run. What the key cannot see is
+# drift behind an unchanged model id, a change in how update.py reads an answer, or the API itself;
+# this bound is what still catches those, once a week. A remembered regression is never reused:
+# the next run judges the set again. 0 turns the memo off (a real run every day, the old
+# behaviour). The memo lives in maintain_state.json, committed by the workflow; delete it to force
+# a real run. Override for one run with OPINIONS_GOLDEN_CANARY_DAYS.
+GOLDEN_CANARY_DAYS = 7
+
 # Which rejection-log stages the weekly retro drop-reason audit (scripts/smell_check.py) reads.
 # It audited "triage" only, on the stated premise that "screen/pretriage reasons are category
 # labels, already drop-shaped" -- safe by construction. They are not. The screen sees a caption

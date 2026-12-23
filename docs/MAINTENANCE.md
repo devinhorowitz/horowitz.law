@@ -112,7 +112,8 @@ folder drag, so upload `.gitignore`, `.well-known/`, and `.github/` files indivi
 
 `opinions_state.json`, `opinions_rejections.jsonl`, `opinions_pipeline_log.jsonl`,
 `treatment_state.json`, `status.json`, `scripts/golden_set.json`, `skill-authorities.json`,
-`skill_alert_state.json`, `model_watch_state.json`, `watch_batches.json` (the Legislative & Regulatory
+`skill_alert_state.json`, `model_watch_state.json`, `maintain_state.json` (maintenance's remembered
+golden verdicts), `watch_batches.json` (the Legislative & Regulatory
 Watch's carried batches; see docs/LEGISLATION.md), and `.github/keepalive.txt`. These are written by
 the pipeline and its tools.
 
@@ -261,7 +262,7 @@ Automatic, on a schedule:
 | --- | --- | --- |
 | opinions | every 4 hours | the funnel: scans CourtListener, auto-publishes clean cards straight to `main`, and routes held cases to a review PR |
 | treatment | every 6 hours | reverse citation sweep for adverse treatment of published cards |
-| maintain | daily | budget-gated upkeep: golden check, court check, feed-shape canary; plus the repo keepalive, in its own job that nothing gates |
+| maintain | daily | budget-gated upkeep: golden check (a recent pass is reused; a real run at least weekly), court check, feed-shape canary; plus the repo keepalive, in its own job that nothing gates |
 | render-sync | daily | re-renders pages from `opinions.json`; opens a PR if they drifted |
 | model-watch | daily | checks the Models API for a newer Claude model in a pinned tier; judges it once on the golden set at matched effort, posts the verdict to a tracking issue, and opens a bump PR when `MODEL_WATCH_TOKEN` is set |
 | heartbeat | daily | dead-man's-switch: opens a tracking issue if the funnel stalls (no scan in 48h) or stops finding cards (30d), or if the keepalive marker is older than 96h; the one alert that fires when runs stop |
@@ -506,6 +507,16 @@ It is never a repo Variable: the value that runs is the value in review.
   max_tokens truncation or unparseable output is inconclusive (`golden_check` exit 4), stores
   nothing, and is retried the next day. A broken run (bad key, no credit, an inconclusive golden
   run, an effort rule that disagrees with the Models API) goes to **Model-watch run failures**.
+- `maintain`'s daily golden check uses the same memo on the production pins, in its own
+  `maintain_state.json` (committed straight to main by the workflow, with a skip token, since it is
+  bookkeeping outside `public/`). A remembered **pass** under the same key is reused with no model
+  calls; maintenance used to run the whole set every day for the same answer, by the December 2026
+  estimate the largest line of a normal month. A real run happens when the key changes (a model, prompt, effort or golden-set change), when the
+  last real run regressed (a regression is never reused, so it is re-checked daily until fixed),
+  and once the pass is `siteconfig.GOLDEN_CANARY_DAYS` old (7): the weekly canary, which catches
+  what the key cannot see, the same model id answering differently. `0` runs it every day;
+  `OPINIONS_GOLDEN_CANARY_DAYS` overrides one run; delete the file to force a real run. The run
+  summary says whether the check ran or was remembered.
 - `model-watch` needs a `MODEL_WATCH_TOKEN` secret only to open its PR: a fine-grained PAT
   scoped to this repo with Contents and Pull requests set to write. Workflows scope is no longer
   needed (a bump no longer edits `.github/workflows/`) and should be revoked. Without the token
@@ -526,11 +537,16 @@ It is never a repo Variable: the value that runs is the value in review.
   (`scripts/dep_review.py`, `DEP_USAGE`). It is advisory and merges nothing; a broken run posts
   nothing. Add a `DEP_USAGE` entry when a new dependency is worth a repo-specific review.
 - Latency-tolerant model calls run through the **50%-priced Batch API** (`batch.py`). `diagnose` and
-  `dep-review` always do; `maintain`'s daily guard trickle does only when the repo Variable
-  `MAINTAIN_BATCH=1` is set (the workflow passes it empty otherwise, which runs the synchronous
-  path). The trade is latency: the run polls for the batch
+  `dep-review` always do, and so does `maintain`'s daily guard trickle: `siteconfig.MAINTAIN_BATCH`,
+  on (it was a repo Variable, off unless set; the workflow no longer passes one). A batched guard is
+  one grounded attempt without the synchronous majority re-asks, so a single grounded flag stands
+  where the synchronous path would have asked again (it leans toward surfacing a flag, though one
+  read can also clear a card a majority would have flagged), and no unread card is stamped clean.
+  A rejected key or an empty balance on the batch submit fails the run, as the synchronous path does.
+  `MAINTAIN_BATCH=0` in the environment makes a local run synchronous. The trade is
+  latency: the run polls for the batch
   (usually minutes), capped by the matching `*_BATCH_SEC` budget (`diagnose`/`dep-review` 480s;
-  `maintain` 900s, which must stay under the 30-min job); a slow batch just posts nothing / defers
+  `maintain` 1200s as the workflow sets it, 900s locally, which must stay under the 30-min job); a slow batch just posts nothing / defers
   the slice that run (best-effort). `backfill` batches too, but stays opt-in (`BACKFILL_BATCH`) since
   it's a manual one-off. The **daily funnel batches its tier-3 Opus summarizer too** (`OPINIONS_BATCH`,
   on by default): the candidates that pass triage are drafted as one job after the loop instead of a

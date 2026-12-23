@@ -51,6 +51,13 @@ or 4, and nothing is stored, so the next run tries again.
 
 The memo is committed to main by the workflow with the default GITHUB_TOKEN. A push made with that
 token starts no workflow (GitHub's anti-recursion rule), so the memo commit triggers no CI run.
+
+MAINTENANCE USES THE SAME MEMO, WITH A CANARY. maintain.py ran check() on the production pins every
+day for the same answer. It now calls run_memoized with its own file (maintain_state.json) and
+canary_days (siteconfig.GOLDEN_CANARY_DAYS), which narrows what may be reused: only a PASS, and
+only while it is younger than canary_days. A remembered regression is judged again on the next run,
+and a pass is re-earned by a real run once it ages out, because the key cannot see drift behind an
+unchanged model id (see canary_due). Model-watch passes no canary and keeps the rule above.
 """
 import datetime
 import hashlib
@@ -416,16 +423,51 @@ def load_memo(path=None):
     return data
 
 
-def save_memo(data, path=None):
+def save_memo(data, path=None, doc=None):
     v = data.get("verdicts") or {}
     if len(v) > MEMO_CAP:   # insertion order is evaluation order; keep the newest
         data["verdicts"] = dict(list(v.items())[-MEMO_CAP:])
-    data["_doc"] = ("Golden-set verdicts model-watch has already paid for, keyed by a fingerprint "
-                    "of the models, prompts, effort and golden set (scripts/golden_check.py, "
-                    "THE MEMO). Written by the model-watch workflow; safe to delete (the next run "
-                    "re-evaluates).")
+    data["_doc"] = doc or ("Golden-set verdicts model-watch has already paid for, keyed by a fingerprint "
+                           "of the models, prompts, effort and golden set (scripts/golden_check.py, "
+                           "THE MEMO). Written by the model-watch workflow; safe to delete (the next run "
+                           "re-evaluates).")
     safeio.atomic_write_text(path or MEMO_STATE_PATH,
                              json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+
+
+def _today():
+    """Today's date in UTC: the `evaluated` stamp on a verdict, and the clock canary_due measures
+    against. One function, so a test can move the clock."""
+    return datetime.datetime.now(datetime.timezone.utc).date()
+
+
+def canary_due(hit, canary_days, today=None):
+    """Why the remembered verdict `hit` must NOT be reused under a canary of `canary_days` days,
+    or "" when it may be. Only maintenance passes a canary (maintain.py); model-watch reuses any
+    remembered verdict until its key changes.
+
+    Every doubt resolves to a real run. Only a PASS is reused: a remembered regression is judged
+    again, so it is never reported as a pass and a fix is seen the next day. A pass is reused only
+    while it is younger than canary_days whole days, because the key fingerprints what the check
+    SENDS (models, prompts, max_tokens, effort, golden set), not what comes back: a model served
+    differently under the same id, or a change in how update.py reads an answer, is the same key.
+    A pass with no readable date, or dated after today, is not reused. canary_days <= 0 reuses
+    nothing (a real run every time)."""
+    if canary_days <= 0:
+        return "the canary is 0 days, so every run is a real run"
+    if hit.get("verdict") != "pass":
+        return "the last real run was a %s, and only a pass is ever reused" % (hit.get("verdict") or "non-verdict")
+    try:
+        evaluated = datetime.date.fromisoformat(str(hit.get("evaluated") or ""))
+    except ValueError:
+        return "it has no readable evaluation date (%r)" % hit.get("evaluated")
+    age = ((today or _today()) - evaluated).days
+    if age < 0:
+        return "it is dated %s, after today" % evaluated.isoformat()
+    if age >= canary_days:
+        return ("it is %d day(s) old, and the canary re-runs the set every %d day(s) to catch drift "
+                "behind an unchanged model id" % (age, canary_days))
+    return ""
 
 
 def _run_url():
@@ -440,17 +482,33 @@ def _emit(key, value):
             f.write("%s=%s\n" % (key, value))
 
 
-def run_memoized(mode, run):
+def run_memoized(mode, run, path=None, canary_days=None, doc=None):
     """Run `run` (check or summarize_check) unless the memo already holds this exact verdict.
     Returns the exit code either way, and writes key_<mode>=<key> and memo_<mode>=hit|miss to
-    $GITHUB_OUTPUT so the workflow can tell a fresh verdict from a remembered one and name it."""
+    $GITHUB_OUTPUT so the workflow can tell a fresh verdict from a remembered one and name it.
+
+    path and doc pick the memo file and its _doc line (default: model-watch's MEMO_STATE_PATH).
+    canary_days is None for model-watch, which reuses any remembered verdict, pass or regression,
+    until the key changes. Maintenance passes a number, and then a remembered verdict is reused
+    only when canary_due finds no reason against it: a pass younger than canary_days."""
     key, meta = memo_key(mode)
     _emit("key_" + mode, key)
-    data = load_memo()
+    data = load_memo(path)
     hit = data["verdicts"].get(key)
+    due = ""
+    if hit and canary_days is not None:
+        why = canary_due(hit, canary_days)
+        if why:
+            print("golden %s: not reusing the verdict remembered from %s (key %s): %s; running the "
+                  "set" % (mode, hit.get("evaluated"), key, why))
+            hit = None
+        else:
+            # str(), as canary_due reads it: a hand-edited date that parses there must not crash here.
+            due = "; the canary runs the set for real from %s" % (
+                datetime.date.fromisoformat(str(hit["evaluated"])) + datetime.timedelta(days=canary_days)).isoformat()
     if hit:
-        print("golden %s: REMEMBERED verdict %s from %s for %s (key %s); no model calls made."
-              % (mode, hit.get("verdict"), hit.get("evaluated"), meta["models"], key))
+        print("golden %s: REMEMBERED verdict %s from %s for %s (key %s); no model calls made%s."
+              % (mode, hit.get("verdict"), hit.get("evaluated"), meta["models"], key, due))
         for f in hit.get("failures") or []:
             print("  FAIL (remembered) %s" % f)
         _emit("memo_" + mode, "hit")
@@ -459,8 +517,8 @@ def run_memoized(mode, run):
             try:
                 with open(summary, "a", encoding="utf-8") as fh:
                     fh.write("### Golden-set %s (remembered)\n\n- %s, evaluated %s; nothing changed "
-                             "since, so no model calls were made\n"
-                             % (mode, hit.get("verdict"), hit.get("evaluated")))
+                             "since, so no model calls were made%s\n"
+                             % (mode, hit.get("verdict"), hit.get("evaluated"), due))
             except OSError as e:
                 print("  . summary write skipped: %s" % e)
         return 1 if hit.get("verdict") == "regression" else 0
@@ -478,9 +536,9 @@ def run_memoized(mode, run):
         data["verdicts"][key] = dict(meta, verdict="pass" if rc == 0 else "regression",
                                      ok=LAST.get("ok", 0), failures=list(LAST.get("failures") or []),
                                      uncached=list(LAST.get("uncached") or []),
-                                     evaluated=datetime.date.today().isoformat(), run=_run_url(),
+                                     evaluated=_today().isoformat(), run=_run_url(),
                                      reported="")
-        save_memo(data)
+        save_memo(data, path, doc)
         _emit("memo_" + mode, "miss")
     return rc
 
