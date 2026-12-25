@@ -432,14 +432,26 @@ export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
 }
 
-export async function onRequestGet() {
+export async function onRequestGet({ request } = {}) {
+  // An MCP client's GET asks for a server-to-client event stream (Accept: text/event-stream). This
+  // server has none, and the transport spec allows only two answers: open one, or 405. Never answer
+  // it with a 200: the official TypeScript client reads any 200 here as a stream that opened and then
+  // closed, and reconnects about once a second for as long as it runs. That spent the whole Workers
+  // daily request allowance (issue #403). On a 405 the client stops asking and uses POST alone.
+  const accept = (request && request.headers.get("accept")) || "";
+  if (accept.toLowerCase().includes("text/event-stream")) {
+    return new Response(JSON.stringify(rpcError(null, -32000,
+      "Method not allowed: this server offers no event stream. POST JSON-RPC 2.0 to this URL.")),
+      { status: 405, headers: { "content-type": "application/json", allow: "POST, OPTIONS",
+                                vary: "accept", ...CORS } });
+  }
   // A browser or crawler hitting /mcp should learn what this is rather than see an error.
   return new Response(JSON.stringify({
     server: SERVER, protocolVersion: PROTOCOL_VERSION,
     transport: "streamable-http (stateless JSON); POST JSON-RPC 2.0 to this URL",
     tools: TOOLS.map((t) => ({ name: t.name, description: t.description })),
     docs: "https://horowitz.law/colophon",
-  }, null, 2), { status: 200, headers: { "content-type": "application/json", ...CORS } });
+  }, null, 2), { status: 200, headers: { "content-type": "application/json", vary: "accept", ...CORS } });
 }
 
 export async function onRequestPost({ request, env }) {

@@ -157,6 +157,32 @@ test("GET describes the server rather than erroring", async () => {
   assert.equal(b.tools.length, 3);
 });
 
+const get = (accept) => mcp.onRequestGet({
+  request: new Request("https://horowitz.law/mcp", { headers: accept ? { accept } : {} }), env: {},
+});
+
+// A 200 here is read as an event stream that opened and closed, and the client reconnects forever.
+// That loop, not visitors, is what spent the daily request allowance (issue #403).
+test("GET for an event stream is a 405, so an MCP client stops asking", async () => {
+  for (const accept of ["text/event-stream", "application/json, text/event-stream", "Text/Event-Stream"]) {
+    const res = await get(accept);
+    assert.equal(res.status, 405, accept);
+    assert.equal(res.headers.get("allow"), "POST, OPTIONS");
+    assert.equal(res.headers.get("access-control-allow-origin"), "*");
+    assert.equal(res.headers.get("vary"), "accept");
+    assert.ok((await res.json()).error.message.includes("POST"));
+  }
+});
+
+test("GET from a browser or crawler still gets the description", async () => {
+  for (const accept of ["text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                        "application/json", "*/*", ""]) {
+    const res = await get(accept);
+    assert.equal(res.status, 200, accept);
+    assert.equal((await res.json()).server.name, "horowitz-law-mcp-server");
+  }
+});
+
 // ------------------------------------------------------------------ THE staleness contract
 
 test("a fresh scan with quiet content: empty is trustworthy", async () => {
