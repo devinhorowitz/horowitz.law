@@ -182,6 +182,13 @@ footer a:hover {
   color: var(--fg-muted);
 }
 .op-treatment .op-treat-label { font-weight: 600; color: var(--fg); }
+.op-treatment a {
+  color: var(--fg);
+  text-decoration: none;
+  border-bottom: 1px dotted var(--fg-muted);
+  transition: color 0.2s, border-color 0.2s;
+}
+.op-treatment a:hover { color: var(--accent); border-bottom-color: var(--accent); }
 .op-treatment-caution { border-left-color: #d9a23a; }
 .op-treatment-negative,
 .op-treatment-superseded { border-left-color: #e0645f; }

@@ -60,7 +60,7 @@
 <link rel="preload" href="/fonts/jetbrains-mono-500.subset.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/jetbrains-mono-600.subset.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/jetbrains-mono-700.subset.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/a/base.3b97b63812.css">
+<link rel="stylesheet" href="/a/base.2bd2aae9bf.css">
 
 <style>
   :root {
@@ -142,6 +142,8 @@
   footer { margin-top: 64px; padding-top: 22px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--fg-muted); }
   footer a { color: var(--fg-muted); text-decoration: none; border-bottom: 1px dotted transparent; transition: color .2s, border-color .2s; }
   /* footer a:hover comes from base.css */
+
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
 </style>
 
 <!-- Cloudflare Turnstile: bot challenge for the subscribe form (server-verified in /api/subscribe) -->

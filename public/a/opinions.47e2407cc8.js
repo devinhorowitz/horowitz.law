@@ -163,9 +163,10 @@
       if (aBtn) { areaFilter = a0; setActive('[data-area-filter]', aBtn); }
     }
     var j0 = p0.get('juris');
-    if (j0 && token.test(j0)) {
+    // Only a jurisdiction the picker offers: any other value would match no card and blank the feed.
+    if (j0 && token.test(j0) && jSelect && jSelect.querySelector('option[value="' + j0 + '"]')) {
       jurisdictionFilter = j0;
-      if (jSelect) jSelect.value = j0;
+      jSelect.value = j0;
     }
   } catch (e) {}
 

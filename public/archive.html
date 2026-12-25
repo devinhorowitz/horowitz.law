@@ -80,7 +80,7 @@
 <!-- Shared foundation: @font-face, color-scheme, text-wrap, reset, overlays -->
 <!-- pre-paint theme + .js marker: set data-theme before paint to avoid a saved-vs-OS flash (mirrors app.js), and tag <html> with .js so JS-gated styling fails open when scripts are blocked; CSP hash-pinned -->
 <script>(function(){try{var t=localStorage.getItem('horowitz-theme')||((window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark');document.documentElement.setAttribute('data-theme',t);}catch(e){}document.documentElement.className+=' js';})();</script>
-<link rel="stylesheet" href="/a/base.3b97b63812.css">
+<link rel="stylesheet" href="/a/base.2bd2aae9bf.css">
 
 <style>
   :root {
@@ -226,7 +226,7 @@
   .repo-link { margin-top: 30px; font-size: 11px; color: var(--fg-muted); }
   .repo-cmd a { color: var(--fg-muted); text-decoration: none; border-bottom: 1px dotted var(--fg-muted); transition: color .2s, border-color .2s; }
   .repo-cmd a:hover { color: var(--accent); border-bottom-color: var(--accent); }
-  .repo-note { color: var(--border); margin-top: 4px; }
+  .repo-note { color: var(--fg-muted); margin-top: 4px; }
 
   a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
   ::selection { background: var(--accent); color: var(--bg); }
@@ -2853,6 +2853,6 @@
 
 </div>
 <script src="/a/app.26465e2d8b.js" defer></script>
-<script src="/a/opinions.b4e60abed0.js" defer></script>
+<script src="/a/opinions.47e2407cc8.js" defer></script>
 </body>
 </html>
