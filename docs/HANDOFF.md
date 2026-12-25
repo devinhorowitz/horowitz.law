@@ -176,8 +176,8 @@ The ranked queue, short form. Steps 1-2 need no credit.
    Fable pins to claude-fable-5-2 (20% cheaper). The weekly model smell pass is already retired
    (2026-12-25; PIPELINE.md, "Standing decision").
 9. Hygiene: delete the 21 merged `claude/*` and `fix/*` branches (approved 2026-12-25; the session
-   that tried got a 403 on the delete) and turn on "Automatically delete head branches". Keep the
-   `bot/*` branches, which the workflows write to, and the unmerged ones.
+   that tried got a 403 on the delete), by the steps in MAINTENANCE.md, "Common tasks", and turn on
+   "Automatically delete head branches".
 10. Cloudflare: turn off Web Analytics auto-injection (its beacon is blocked by the CSP and costs a
     Lighthouse console error); keep hunting the zone-wide ACAO header (below).
 11. Monitoring: set `HEARTBEAT_PING_URL` and add its host to heartbeat's allowlist; find out why

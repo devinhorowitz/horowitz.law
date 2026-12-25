@@ -155,6 +155,27 @@ The dry-run previews (`digest_preview.html`, `digest_legislation_preview.html`,
 - **Bump a dependency (GitHub Action or Python).** Dependabot opens the PR; read the changelog and
   merge (or close) it by hand. Nothing merges it for you. On a major bump, `dep-review` posts an AI
   second opinion first (while the site is live; it is paused with the other paid jobs).
+- **Delete the merged branches.** Only when the owner asks, and re-check right before deleting,
+  because a branch can gain commits. Work in a full clone with push access and `gh` signed in:
+
+  1. List the candidates with their commit ids, and keep the list. Any of them can be restored from it
+     with `git push origin <id>:refs/heads/<name>`.
+
+     ```
+     git fetch --prune origin
+     git branch -r --merged origin/main --format='%(refname:lstrip=3) %(objectname)' | grep -Ev '^(HEAD|main|bot/|dependabot/)'
+     ```
+
+     `bot/*` stays because the workflows push to those names, and Dependabot removes its own
+     branches. A squash-merged branch does not show here, because its commits are not in `main`: leave
+     it unless the owner names it.
+  2. Drop any name that an open pull request uses, as its head or as its base (deleting a base closes
+     the pull request): `gh pr list --state open --json number,headRefName,baseRefName`.
+  3. Delete by name, with every name written out: `git push origin --delete <name> <name> ...`.
+  4. Confirm with `git ls-remote --heads origin`, and give the owner the list from step 1.
+
+  If the delete is refused with HTTP 403, that session's access cannot delete branches (a cloud session
+  got this on 2026-12-25). Do not look for another route: hand the owner the command from step 3.
 - **Tune the pipeline.** Model ids live in the scripts (PIPELINE.md, "Changing a model"); switches,
   limits and effort levels live in `scripts/siteconfig.py`. A few budgets can also be overridden by
   a repository Variable (PIPELINE.md, "Tuning").

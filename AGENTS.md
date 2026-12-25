@@ -106,6 +106,8 @@ forms.
   upload.
 - The sandbox network is usually allowlisted; a domain outside the list fails, and the user can add
   it in the network settings.
+- Recurring chores, deleting merged branches among them, have their steps in docs/MAINTENANCE.md,
+  "Common tasks".
 - A CourtListener MCP connector is available for retrieval.
 
 ## Landmines not covered elsewhere
