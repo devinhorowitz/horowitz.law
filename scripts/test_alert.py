@@ -144,6 +144,7 @@ def test_new_ids_from_git():
         env = dict(os.environ, GIT_AUTHOR_NAME="T", GIT_AUTHOR_EMAIL="t@e",
                    GIT_COMMITTER_NAME="T", GIT_COMMITTER_EMAIL="t@e",
                    GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+
         def g(*a):
             subprocess.run(("git",) + a, cwd=tmp, capture_output=True, env=env, check=True)
         g("init", "--initial-branch=main")

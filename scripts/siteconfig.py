@@ -440,11 +440,14 @@ PAGES = [
 WINDOW_YEARS = 2
 
 _ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+
+
 def years_word(n=WINDOW_YEARS):
     """2 -> 'two years', 1 -> 'one year', 13 -> '13 years'. Keeps the prose in the
     RSS description and the feed intros in sync with WINDOW_YEARS automatically."""
     word = _ONES[n] if 0 <= n < len(_ONES) else str(n)
     return word + (" year" if n == 1 else " years")
+
 
 # ---- Practice-area taxonomy (code -> human label) -----------------------
 # render.py reads the labels; update.py builds its classifier code-list from
@@ -516,4 +519,3 @@ WATCH_SYNC_FLOOR_SEC = 300
 # Anthropic keeps a batch's results for 29 days after creation. An older carry cannot be collected,
 # so it is dropped (with a log line) and its items are processed again as usual.
 WATCH_CARRY_MAX_AGE_DAYS = 25
-

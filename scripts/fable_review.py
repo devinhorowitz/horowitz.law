@@ -173,7 +173,6 @@ def review_published(entry, reasons, opinion_text, call_json, grounded=None,
             "suggested_synopsis": syn, "suggested_why": why}
 
 
-
 def _alpha(s):
     return sum(c.isalpha() for c in (s or ""))
 

@@ -153,7 +153,6 @@ def test_corrupt_line_survives():
     check("good records survive", recs[0]["audit"]["verdict"] == "confirmed")
 
 
-
 def test_categories_report():
     """Counting drops per token is the reason a token exists at all -- free text cannot be grouped,
     and a category whose rate jumps is how a prompt regression shows itself before anyone reads a

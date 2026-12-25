@@ -246,6 +246,7 @@ def _write_asset_copies():
             os.remove(path)
     return want
 
+
 def _asof():
     """The reference 'today' for render's time-dependent output: the WINDOW_YEARS feed cutoff, the
     footer copyright year, and the security.txt Expires renewal. Real today by default;
@@ -270,6 +271,7 @@ def _stamp_year(doc):
     year = str(_asof().year)
     return _YEAR_RE.sub(lambda m: m.group(1) + " " + year, doc)
 
+
 AREA_LABELS = siteconfig.AREA_LABELS
 COURT_LABELS = jurisdictions.COURT_LABELS   # internal key -> human label
 COURT_SYSTEM = jurisdictions.COURT_SYSTEM   # internal key -> "state" | "federal"
@@ -277,17 +279,21 @@ TITLE_SUFFIX = jurisdictions.TITLE_SUFFIX   # internal key -> short citation suf
 _WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 _MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
+
 def _date_label(iso):
     d = datetime.date.fromisoformat(iso[:10])   # [:10] to match _valid_date's guard
     return f"{_MO[d.month - 1]} {d.day}, {d.year}"
 
+
 def _no_label(dockets):
     return ("Nos. " + " & ".join(dockets)) if len(dockets) > 1 else ("No. " + dockets[0])
+
 
 # Bluebook month forms for the slip-opinion citation (May, June, and July are
 # never abbreviated; Sept. takes four letters).
 _BB_MO = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "June", "July",
           "Aug.", "Sept.", "Oct.", "Nov.", "Dec."]
+
 
 def _slip_cite(e):
     """The copy-button citation: case name, docket number(s), and a single
@@ -302,6 +308,7 @@ def _slip_cite(e):
     when = "%s %d, %d" % (_BB_MO[d.month - 1], d.day, d.year)
     return "%s, %s (%s %s)" % (e["name"], _no_label(e["dockets"]), court, when)
 
+
 def _eastern_offset(d):
     """US Eastern UTC offset for a date: EDT (-0400) from the 2nd Sunday of March to
     the 1st Sunday of November, EST (-0500) otherwise. (Date-level; the 2 a.m.
@@ -312,15 +319,19 @@ def _eastern_offset(d):
     dst_end = nov1 + datetime.timedelta(days=(6 - nov1.weekday()) % 7)        # 1st Sunday of November
     return "-0400" if dst_start <= d < dst_end else "-0500"
 
+
 def _rfc822(iso):
     d = datetime.date.fromisoformat(iso[:10])   # [:10] to match _valid_date's guard
     return f"{_WD[d.weekday()]}, {d.day:02d} {_MO[d.month - 1]} {d.year} 12:00:00 {_eastern_offset(d)}"
 
+
 def _esc(t):  # HTML text content (leave quotes alone)
     return html.escape(t, quote=False)
 
+
 def _attr(t):  # HTML attribute value (escape quotes too)
     return html.escape(t or "", quote=True)
+
 
 # C0 control characters XML 1.0 forbids ANYWHERE -- even inside CDATA, even as a numeric entity --
 # except tab, newline, and carriage return. A single stray one (bad OCR / a corrupt PDF text layer,
@@ -328,8 +339,10 @@ def _attr(t):  # HTML attribute value (escape quotes too)
 # unparseable and breaks the feed for every reader, so it is stripped before it reaches the feeds.
 _XML_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
+
 def _xml_safe(t):
     return _XML_ILLEGAL.sub("", t or "")
+
 
 def _stamp_identity(doc):
     """Fill data-cfg hooks from siteconfig.IDENTITY so the name, role, and contact
@@ -416,10 +429,12 @@ def _stamp_identity(doc):
     doc = re.sub(r'<script\b[^>]*\bdata-cfg-jsonld\b[^>]*>.*?</script>', _jsonld, doc, flags=re.S)
     return doc
 
+
 def _safe_url(u):  # only http(s) belongs in an href; neutralize javascript:, data:, //host
     u = (u or "").strip()
     lo = u.lower()
     return u if lo.startswith("http://") or lo.startswith("https://") else ""
+
 
 def _valid_date(iso):
     # str() first so a non-string date (a bad hand-edit -- int, dict, list) is coerced rather than
@@ -429,8 +444,10 @@ def _valid_date(iso):
     except Exception:
         return False
 
+
 def _sorted(entries):
     return sorted(entries, key=lambda e: (e["date"], int(e.get("cluster_id", 0))), reverse=True)
+
 
 def _cutoff_iso(today=None):
     today = today or _asof()
@@ -439,6 +456,7 @@ def _cutoff_iso(today=None):
     except ValueError:            # Feb 29 in a non-leap target year -> Feb 28
         c = today.replace(year=today.year - WINDOW_YEARS, day=28)
     return c.isoformat()
+
 
 _TREAT_LABEL = {"caution": "Possible negative treatment", "negative": "Negative treatment",
                 "superseded": "Superseded"}
@@ -450,6 +468,7 @@ _TREAT_TAIL  = {"caution": " Verify on Shepard\u2019s before relying.",
 # entries the permalinks are written from; empty otherwise, so a direct call (a
 # test, say) degrades to plain-text names exactly as before.
 _CARDED_IDS = set()
+
 
 def _cited_by_html(e):
     """The 'Cited by: ...' clause for a treated card: the later case(s) found to
@@ -466,6 +485,7 @@ def _cited_by_html(e):
         parts.append(f'<a href="/o/{cid}">{nm}</a>' if cid in _CARDED_IDS else nm)
     return " Cited by: " + "; ".join(parts) + "."
 
+
 def _treatment_banner(e):
     """A caution banner for a card treated adversely. Empty for untreated ('ok')
     cards, so their markup is unchanged. Renders wherever the card renders, the
@@ -479,6 +499,7 @@ def _treatment_banner(e):
     return (f'        <div class="op-treatment op-treatment-{t}" role="note">'
             f'<span class="op-treat-label">{_TREAT_LABEL.get(t, "Flagged")}</span> '
             f'{body}{_TREAT_TAIL.get(t, "")}</div>\n')
+
 
 def all_areas(e):
     """Union of a card's practice areas across its primary and any additional
@@ -661,7 +682,6 @@ def card_html(e, permalink_link=True):
     )
 
 
-
 # ============================== changes ledger ==============================
 
 def _flagged(entries):
@@ -670,6 +690,7 @@ def _flagged(entries):
     doctrine that a cleared card stands again."""
     f = [e for e in entries if (e.get("treatment") or "ok") != "ok"]
     return sorted(f, key=lambda e: (e.get("treatment_date") or e["date"], int(e.get("cluster_id", 0))), reverse=True)
+
 
 # ---- Dormant mode (siteconfig.DORMANT; see scripts/dormant.py) ---------------------------------
 # While the site is dormant every visitor-facing surface says so, from the one switch: a short
@@ -782,6 +803,7 @@ def changes_block(entries):
             f'      </article>')
     return "\n\n".join(rows)
 
+
 def changes_rss(entries):
     """changes.xml: one item per active flag, so a correction reaches a feed
     reader the day it is raised. Mirrors the main feed's conventions (noon
@@ -820,6 +842,7 @@ def changes_rss(entries):
 
 # ================================ stats =====================================
 
+
 def _bar_rows(pairs):
     """pairs: [(label, n)] -> bar rows scaled to the max."""
     mx = max((n for _, n in pairs), default=1) or 1
@@ -831,6 +854,7 @@ def _bar_rows(pairs):
                     f'<span class="stat-n">{n}</span></div>')
     return "\n".join(rows)
 
+
 def _disposition_bucket(d):
     s = (d or "").lower()
     if "in part" in s: return "mixed"
@@ -839,6 +863,7 @@ def _disposition_bucket(d):
     if "vacat" in s: return "vacated"
     if "dismiss" in s: return "dismissed"
     return "other"
+
 
 def stats_block(entries):
     """The /stats sections, injected between the stats markers. Deterministic
@@ -877,9 +902,11 @@ def stats_block(entries):
 
 # ============================ digest archive ================================
 
+
 def _week_monday(iso):
     d = datetime.date.fromisoformat(iso[:10])
     return (d - datetime.timedelta(days=d.weekday())).isoformat()
+
 
 def digests_block(entries):
     """The /digests page: every week's digest contents, reconstructed from the
@@ -928,6 +955,7 @@ def digests_block(entries):
 
 # ========================= subscribe area choices ===========================
 
+
 def jurisdiction_choices():
     """The which-states checkboxes on /subscribe -- DORMANT until a second
     fully-covered jurisdiction joins the registry (only Georgia is 'full' today;
@@ -959,12 +987,15 @@ def area_choices():
         out.append(f'      <label class="area"><input type="checkbox" name="area" value="{code}"> {_esc(label)}</label>')
     return "\n".join(out)
 
+
 # ============================== permalinks ==================================
 
 # Chrome styles for the standalone permalink pages, read once per render from
 # the committed changes.html shell so every generated page matches the house
 # chrome without a second hand-maintained copy. Fails loud if the block moves.
 _PERMA_CORE_CACHE = None
+
+
 def _perma_core():
     global _PERMA_CORE_CACHE
     if _PERMA_CORE_CACHE is None:
@@ -975,7 +1006,10 @@ def _perma_core():
         _PERMA_CORE_CACHE = m.group(1)
     return _PERMA_CORE_CACHE
 
+
 _INLINE_SCRIPT_CACHE = None
+
+
 def _inline_script():
     """The CSP hash-pinned pre-paint script, read verbatim from the live feed
     page so a generated permalink can never carry a stale copy. Fails loud if
@@ -990,7 +1024,10 @@ def _inline_script():
         _INLINE_SCRIPT_CACHE = m.group(0)
     return _INLINE_SCRIPT_CACHE
 
+
 _CARD_STYLES_CACHE = None
+
+
 def _card_styles():
     """The opinion-card CSS, read verbatim from the live feed page's stylesheet
     so a permalink card renders pixel-identical and cannot drift. Memoized per
@@ -1003,6 +1040,7 @@ def _card_styles():
             raise RuntimeError("render: card style block not found in %s" % HTML_PATH)
         _CARD_STYLES_CACHE = m.group(1)
     return _CARD_STYLES_CACHE
+
 
 def permalink_html(e):
     name = _esc(e["name"])
@@ -1128,6 +1166,7 @@ f"    <span>\u00a9 2026 \u00b7 Hand-coded by {siteconfig.NAME}</span>\n"
 "</body>\n"
 "</html>\n")
 
+
 def _write_permalinks(entries):
     """One standalone page per covered decision at /o/<cluster_id>: its own OG
     card, Article JSON-LD, and the same opinion-card markup the feed uses (the
@@ -1147,6 +1186,7 @@ def _write_permalinks(entries):
         if fn.endswith(".html") and fn not in want:
             os.remove(os.path.join(PERMA_DIR, fn))
     return len(want)
+
 
 def rss_item(e):
     cats = [COURT_LABELS[e["court"]]] + [AREA_LABELS[c] for c in all_areas(e)]
@@ -1628,6 +1668,7 @@ def archive_html(entries):
         )
     return nav + "\n\n" + "\n\n".join(blocks)
 
+
 def _inject(path, marker, block):
     # Capture the start marker's leading indent and reuse it for the regenerated
     # end marker, so a marker pair nested at any depth (for example inside a
@@ -1646,6 +1687,7 @@ def _inject(path, marker, block):
     # older copy than the sources (see "Hashed asset copies" above).
     doc = _stamp_assets(_stamp_year(doc))
     safeio.atomic_write_text(path, doc)
+
 
 def _stamp_security_txt(window_days=30, renew_days=365):
     """Keep .well-known/security.txt's Expires from lapsing.
@@ -2047,6 +2089,7 @@ def render(entries=None):
     # the machine path always emits them, so this only guards human edits, exactly like the two
     # filters above. All current cards pass, so it is inert today.
     _REQUIRED_STR = ("name", "synopsis", "why", "url", "disposition")
+
     def _valid_shape(e):
         if e.get("cluster_id") is None:
             print("render: skipping a card with no cluster_id (%s)" % str(e.get("name") or "?")[:50])
@@ -2245,6 +2288,7 @@ def _update_sitemap(recent, entries):
         new = pat.sub(lambda m: m.group(1) + "\n" + "\n".join(urls) + "\n" + m.group(2), new, count=1)
     if new != doc:
         safeio.atomic_write_text(SITEMAP_PATH, new)
+
 
 if __name__ == "__main__":
     r, t = render()

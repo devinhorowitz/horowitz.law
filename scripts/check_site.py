@@ -141,6 +141,7 @@ def _all_pages():
     import glob as _g
     return PAGES + sorted(_g.glob(os.path.join(WEB, "o", "*.html")))
 
+
 def _read(path):
     return open(os.path.join(WEB, path), encoding="utf-8").read()
 

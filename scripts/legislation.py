@@ -86,6 +86,8 @@ DROPS_PATH = os.path.join(REPO, "legislation_rejections.jsonl")
 
 KEY_LEGISCAN = os.environ.get("LEGISCAN_API_KEY", "")
 DEFAULT_STATE = "GA"
+
+
 # The LegiScan jurisdictions to watch, in order. "GA" is the Georgia General Assembly; "US" is the
 # U.S. Congress, whose relevant surface for this practice is narrow -- the FAAAA motor-carrier
 # preemption statute (49 U.S.C. 14501), statutes authorizing/amending the FMCSA, and the federal
@@ -101,6 +103,7 @@ def _states():
         if s and s not in seen:
             seen.add(s); out.append(s)
     return out or [DEFAULT_STATE]
+
 
 LEGISLATION_STATES = _states()
 SCREEN_MODEL = os.environ.get("LEGISLATION_SCREEN_MODEL", "claude-haiku-4-5")

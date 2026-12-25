@@ -56,6 +56,7 @@ def _call_model(body, label="dep_review"):
         raise RuntimeError("batch %s truncated (max_tokens); raise its max_tokens" % label)
     return update.parse_json(r["text"])
 
+
 # Dependabot titles: "Bump <dep> from <old> to <new>", optionally with a "deps:"/"ci:" prefix and a
 # leading v on versions. Group updates ("Bump the pip group with 2 updates") do not match -> None,
 # and the workflow's own fail-closed gate still holds them for a human; they just get no AI note.

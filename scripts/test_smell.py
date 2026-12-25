@@ -176,6 +176,7 @@ def test_chunking():
 
         def broken_sync(body, label=None):
             raise RuntimeError("api down")
+
         def dead_run(reqs, deadline=None, interval=20.0, label="batch", **_kw):
             raise batch.BatchError("dead")
         batch.run, update.anthropic_json = dead_run, broken_sync
@@ -281,6 +282,7 @@ def test_retro_persistence():
             f.write("\n".join(json.dumps(r) for r in recs) + "\n")
 
         calls = [0]
+
         def scripted(items, deadline=None):
             calls[0] += 1
             if calls[0] == 1:   # chunk 1: one suspect, one ok
@@ -440,7 +442,6 @@ def test_reclamation_exposure():
     suspects = wf.split("- name: Surface suspect drops")[1].split("- name:")[0]
     check("the suspects step defeats the implicit success() on its bare if",
           "always()" in suspects)
-
 
 
 # The fifteen drop reasons issue #293 reported, verbatim, paired with whether the screen prompt's
@@ -687,7 +688,6 @@ def test_hedge_report():
         smell_check.OUT = old
 
 
-
 # Calibrated on all 1,939 logged reasons: 451 quote something, 388 of those quotes really are in the
 # caption. The two dominant misses are opposite cases and the lint must split them.
 QUOTE_CORPUS = [
@@ -827,7 +827,6 @@ def test_evidence_capture():
     # An empty excerpt beside a confident subject reason is itself the finding, so the key must be
     # written even when blank -- an absent key means "logged before capture existed", not "empty".
     check("empty evidence is still a written key", '(snip or "")[:EVIDENCE_CAP]' in src)
-
 
 
 def test_category_contract():

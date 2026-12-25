@@ -314,6 +314,7 @@ def main():
 
     # 5. poll() past its deadline on a still-running batch raises BatchTimeout(batch_id).
     stuck = Scripted([json.dumps({"id": "batch_9", "processing_status": "in_progress"})])
+
     def _poll_past_deadline():
         return batch.poll("batch_9", deadline=batch.time.time() - 1, interval=0.01, label="t")
     try:

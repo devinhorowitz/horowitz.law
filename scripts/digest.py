@@ -102,6 +102,7 @@ LEG_SITE       = (os.environ.get("LEGISLATION_SITE_URL")
                   or siteconfig.SITE_URL + "/legislation").rstrip("/")   # derived, not a second copy of the domain
 LEG_PREVIEW    = os.environ.get("DIGEST_LEG_PREVIEW") or os.path.join(REPO, "digest_legislation_preview.html")
 
+
 # Per-area sends. RESEND_AREA_TOPICS maps area code -> Resend Topic id, e.g.
 #   {"coverage":"top_...","premises":"top_..."}
 # (same value as the Cloudflare Pages variable confirm.js reads). Unset or
@@ -116,6 +117,8 @@ def _area_topics():
         return m if isinstance(m, dict) else {}
     except Exception:
         return {}
+
+
 AREA_TOPICS = _area_topics()
 
 # Resend fills this per recipient at send time; when a Topic is set, unsubscribing is scoped

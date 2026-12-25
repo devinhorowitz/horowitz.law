@@ -39,6 +39,7 @@ TEXT = "x" * 2000   # enough alpha to clear the MIN_TEXT_ALPHA floor
 def stub(verdict):
     """A call_json that returns a fixed verdict and records that it was called."""
     calls = []
+
     def _call(body, label="call"):
         calls.append(body)
         return verdict
@@ -168,6 +169,7 @@ def test_ungrounded_quote_withholds_the_correction():
 
 def test_published_never_suppresses_and_never_raises():
     print("review_published: fail-soft")
+
     def boom(body, label="call"):
         raise RuntimeError("model down")
     v = fable_review.review_published(ENTRY, ["fidelity: x"], PTEXT, boom)

@@ -294,7 +294,6 @@ def test_finding_marker_matches_the_workflow():
     print("  ok   finding marker and label wiring agree between maintain.py and maintain.yml")
 
 
-
 def test_the_senior_review_can_never_suppress_a_flag():
     """The property the whole feature rests on: whatever the reviewer does -- disabled, errors,
     calls it a false positive, or quotes something the opinion never said -- the flag that was

@@ -59,6 +59,8 @@ def _rss_note():
         return update.rss_note()
     except Exception:
         return ""
+
+
 KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 VERSION = os.environ.get("ANTHROPIC_VERSION", "2023-06-01")
 RETRY_STATUS = {429, 500, 502, 503, 529}   # same set update.anthropic_json retries

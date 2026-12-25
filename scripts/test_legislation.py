@@ -195,6 +195,7 @@ def test_recall(check, L, make_ai, fake_fetch, BILLS):
     check("recall_drop reports a clean verdict", ok is False)
     # An auditor error used to come back (False, "") -- the same as a clean audit -- so run() logged
     # the drop "ok" and locked it in seen on no audit at all.
+
     def boom(_body):
         raise RuntimeError("auditor down")
     failed, why = L.recall_drop(drop, make_ai({"leg-recall": boom}))
@@ -204,6 +205,7 @@ def test_recall(check, L, make_ai, fake_fetch, BILLS):
           L.recall_drop(drop, make_ai({"leg-recall": {"note": "stands"}}))[0] is None
           and L.recall_drop(drop, make_ai({"leg-recall": {"suspect": "false"}}))[0] is None)
     import update
+
     def dead_key(_body):
         raise update.ConfigError("invalid x-api-key")
     try:
@@ -219,10 +221,12 @@ def test_recall(check, L, make_ai, fake_fetch, BILLS):
         txt = body["messages"][0]["content"]
         return {"relevant": False, "areas": [], "reason":
                 "budget" if "appropriations" in txt.lower() else "banking regulation, not civil litigation"}
+
     def recall(body):
         txt = body["messages"][0]["content"]
         suspect = "litigation financing" in txt.lower()
         return {"suspect": suspect, "note": "brief names litigation financing" if suspect else "budget bill"}
+
     def write(body):
         return {"keep": True, "areas": ["procedure"], "synopsis": "Regulates third-party litigation financing.",
                 "impact": "Funded-claim disclosure duties.", "effective_date": ""}
@@ -310,6 +314,7 @@ def test_recall(check, L, make_ai, fake_fetch, BILLS):
 
             # --- a ConfigError stops the pass: no further audit calls, every drop left un-seen ---
             calls = []
+
             def dead_auditor(_body):
                 calls.append(1)
                 raise update.ConfigError("invalid x-api-key")
@@ -337,6 +342,7 @@ def test_recall(check, L, make_ai, fake_fetch, BILLS):
                         + [{"bill_id": "111", "number": "SB 68", "change_hash": "h-sb68-OLD",
                             "recall": "error"}] * L.RECALL_MAX_FAILS)
             audited = []
+
             def watched(body):
                 audited.append(body["messages"][0]["content"].lower())
                 return recall(body)
@@ -1118,7 +1124,6 @@ def main():
     check("batch timeout drafts no cards", tcards == [])
     check("batch timeout leaves the writes un-seen (retry); only the screen drop is seen",
           "111" not in tseen and "222" not in tseen and "444" in tseen)
-
 
     # ---- the writer never sees the bill text -------------------------------------------------
     # HB625 said the bill "does not identify the appointing authority... the length of the initial

@@ -126,7 +126,7 @@ class Pacer:
         self.blocked_until = 0.0    # a 429 told us to wait until this time
         self.last_wait = 0.0        # seconds of the most recent wait / would-be wait
         self.last_period = None     # which window bound it: 'minute' | 'hour' | 'day'
-        self._blocked_period = None # period of the most recent 429, if known
+        self._blocked_period = None  # period of the most recent 429, if known
 
     def per_minute(self): return max(1, self.limits["minute"])
     def per_hour(self):   return max(1, self.limits["hour"])

@@ -152,8 +152,10 @@ TITLE_SUFFIX = {c["key"]: c["suffix"] for c in _all_courts}  # internal key -> c
 VALID_KEYS = tuple(c["key"] for c in _all_courts)            # internal keys (fallback validation)
 COURT_JURISDICTION = {c["key"]: c.get("jx", ACTIVE) for c in _all_courts}  # internal key -> owning jurisdiction
 
+
 def jurisdiction_mode(key):
     return JURISDICTIONS.get(key, {}).get("mode", "full")
+
 
 def jurisdiction_filter_note(key):
     """Optional jurisdiction-filter label note: a partially covered state can name
@@ -162,12 +164,14 @@ def jurisdiction_filter_note(key):
     for overlays, nothing for a fully covered state)."""
     return JURISDICTIONS.get(key, {}).get("filter_note")
 
+
 # Which registered jurisdictions a federal court's published decisions bind, by
 # pure judicial hierarchy. "*" means every registered jurisdiction, present and
 # future, so a new state in the registry inherits the SCOTUS overlay with no
 # data change anywhere. Derived at render time -- never stored on cards -- so
 # bindingness can never go stale.
 FEDERAL_BINDS = {"ca11": ("ga", "fl", "al"), "scotus": "*"}
+
 
 def court_binds(court):
     """The registered jurisdiction keys a decision from this court binds, or
@@ -177,6 +181,7 @@ def court_binds(court):
         return None
     keys = list(JURISDICTIONS)
     return keys if b == "*" else [k for k in b if k in JURISDICTIONS]
+
 
 ALL_JURISDICTIONS = [(k, v["label"]) for k, v in JURISDICTIONS.items()]  # (key, label) per registered jurisdiction, for the page's jurisdiction selector
 # Docket and cite patterns: the active jurisdiction's, unioned with those of any

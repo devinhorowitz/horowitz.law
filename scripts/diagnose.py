@@ -58,6 +58,7 @@ def _call_model(body, label="diagnose"):
         raise RuntimeError("batch %s truncated (max_tokens); raise its max_tokens" % label)
     return update.parse_json(r["text"])
 
+
 # Only issues that describe something gone wrong are worth a diagnosis. The monitors also open pure
 # notifications (a newer model is available; cases queued for review) -- diagnosing those wastes a
 # capable-model call and adds noise, exactly what this repo trims. Gate on a problem signal in the

@@ -70,6 +70,7 @@ def main():
 
     # 4. _draft_cards batch success: one job, results keyed by "<cid>".
     backfill.BATCH = True
+
     def _run_ok(reqs, deadline=None, interval=20.0, label="batch", **_kw):
         _run_ok.n = len(reqs)
         return {"1": {"ok": True, "text": json.dumps(summary_card())},

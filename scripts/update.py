@@ -111,6 +111,7 @@ class TransientAPIError(RuntimeError):
     429 (rate/credit window), an overload or other 5xx, or a network error. A RuntimeError, so every
     existing handler still catches it; the GA intake uses the type to charge no backlog try."""
 
+
 JSON_PATH  = os.path.join(REPO, "opinions.json")
 STATE_PATH = os.path.join(REPO, "opinions_state.json")
 LOG_PATH   = os.path.join(REPO, "opinions_pipeline_log.jsonl")  # append-only per-run health log (observability)
@@ -122,7 +123,7 @@ REJECT_CAP  = int(os.environ.get("OPINIONS_REJECT_CAP", "5000"))  # keep only th
 LOG_CAP     = int(os.environ.get("OPINIONS_LOG_CAP", "3650"))  # keep only the most recent N per-run log lines (~20 months at the funnel's 6 runs a day) so the committed log stays bounded, same discipline as REJECT_CAP
 PR_PATH    = os.path.join(REPO, "scripts", "pr_body.md")            # combined run body (DRY_RUN log)
 AUTO_PR_PATH   = os.path.join(REPO, "scripts", "pr_body_auto.md")   # auto-lane summary; no workflow reads it
-REVIEW_PR_PATH = os.path.join(REPO, "scripts", "pr_body_review.md") # review-lane PR body (held cases, per-case /veto)
+REVIEW_PR_PATH = os.path.join(REPO, "scripts", "pr_body_review.md")  # review-lane PR body (held cases, per-case /veto)
 
 KEY          = os.environ.get("ANTHROPIC_API_KEY", "")
 CL_TOKEN     = os.environ.get("COURTLISTENER_TOKEN", "")
@@ -168,7 +169,7 @@ LOOKBACK     = int(os.environ.get("OPINIONS_LOOKBACK", "21"))
 MAX_RUN      = int(os.environ.get("OPINIONS_MAX", "25"))
 SEEN_CAP     = int(os.environ.get("OPINIONS_SEEN_CAP", "5000"))  # cap on seen_clusters kept in state (bounds growth)
 MAXCHARS     = int(os.environ.get("OPINIONS_MAXCHARS", "60000"))
-PDF_MIN_CHARS= int(os.environ.get("OPINIONS_PDF_MIN_CHARS", "500"))  # below this, fall back from PDF to REST
+PDF_MIN_CHARS = int(os.environ.get("OPINIONS_PDF_MIN_CHARS", "500"))  # below this, fall back from PDF to REST
 # Hard byte caps on the two unbounded reads of external bytes (a court feed, an opinion PDF), so a
 # hostile or runaway upstream response cannot exhaust memory in an unattended run. Generous vs. real
 # data (feeds are KBs, opinion PDFs a few MB); a response over the cap is truncated, which then fails
@@ -366,11 +367,13 @@ def with_effort(role, body):
         oc.update(eff["output_config"])
         out["output_config"] = oc
     return out
+
+
 DRY_RUN      = os.environ.get("DRY_RUN", "") in ("1", "true", "True", "yes")
 DEBUG        = os.environ.get("OPINIONS_DEBUG", "") in ("1", "true", "True", "yes")
 BUDGET_SEC   = int(os.environ.get("OPINIONS_BUDGET_SEC", "480"))
 BREAKER      = int(os.environ.get("OPINIONS_BREAKER", "4"))
-SEARCH_BUDGET= int(os.environ.get("OPINIONS_SEARCH_BUDGET_SEC", "120"))
+SEARCH_BUDGET = int(os.environ.get("OPINIONS_SEARCH_BUDGET_SEC", "120"))
 # Route the tier-3 Opus summary through the 50%-priced Batch API. ON by default: the summarizer is
 # the single most expensive per-token call in the funnel, so half price is the biggest saving here.
 # The candidates that pass triage are drafted as ONE post-loop batch instead of a synchronous call

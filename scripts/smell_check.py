@@ -58,7 +58,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import update     # noqa: E402  (sys.path shim must run first)
 import safeio     # noqa: E402
-import siteconfig # noqa: E402
+import siteconfig  # noqa: E402
 
 _STAGES_ENV = os.environ.get("SMELL_STAGES", "")
 STAGES  = ([s.strip() for s in _STAGES_ENV.split(",") if s.strip()]

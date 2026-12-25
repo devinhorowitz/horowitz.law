@@ -562,7 +562,7 @@ def main():
     stopped = ""       # why the run ended early, if it did
     defer = ""         # operator-facing detail when stopped on the rate budget
     first_done = 0     # never-swept cards given their full-history crawl this run
-    deferred_first = 0 # never-swept cards left for a later run by FIRST_PER_RUN
+    deferred_first = 0  # never-swept cards left for a later run by FIRST_PER_RUN
     api_fail = 0       # consecutive model-call failures (circuit breaker)
 
     # Never-swept cards first (full history), oldest first within each group so the
