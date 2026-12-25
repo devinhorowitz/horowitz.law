@@ -17,6 +17,7 @@ preview; nothing is created or sent.
 """
 import os, json, html, datetime, subprocess
 import render
+import siteconfig
 import digest  # the Resend plumbing: send_broadcast, palette, compliance gate
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,7 +48,7 @@ def new_ids_from_git():
 
 def card_block(e):
     """One announced decision, linking its permanent page."""
-    url = "https://horowitz.law/o/%d" % e["cluster_id"]
+    url = "%s/o/%d" % (siteconfig.SITE_URL, e["cluster_id"])
     court = render.COURT_LABELS.get(e["court"], e["court"])
     meta = " &middot; ".join([esc(court), "decided %s" % esc(digest.fmt_date(e.get("date", "")))]
                              + ([esc(e["disposition"].strip())] if (e.get("disposition") or "").strip() else []))
@@ -110,7 +111,7 @@ def build_alert_text(cards):
         court = render.COURT_LABELS.get(e["court"], e["court"])
         lines += ["- %s" % e["name"],
                   "  %s | decided %s" % (court, digest.fmt_date(e.get("date", ""))),
-                  "  https://horowitz.law/o/%d" % e["cluster_id"], ""]
+                  "  %s/o/%d" % (siteconfig.SITE_URL, e["cluster_id"]), ""]
     lines.append("AI-drafted summaries; the linked opinions are the authority.")
     lines.append("Unsubscribe: %s" % digest.UNSUB_TAG)
     if digest.POSTAL:

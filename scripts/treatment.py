@@ -79,7 +79,7 @@ Env:
 
 Run via .github/workflows/treatment.yml (manual dispatch; its 6-hourly cron is paused).
 """
-import os, re, sys, json, time, html, datetime
+import os, re, sys, json, time, datetime
 import urllib.parse
 import update            # CourtListener + Anthropic plumbing, PDF extraction, helpers
 import render            # single source of truth renderer
@@ -276,18 +276,6 @@ def citing_results(opinion_id, since, deadline, max_pages=None):
         print("    ~ stopped at the %d-page cap%s; card stays unswept and is retried next run"
               % (cap, " (full-history ceiling)" if max_pages is None else ""), flush=True)
     return out, (url is None)   # exhausted iff no further page remains
-
-
-def _rest_opinion_text(oid, deadline):
-    """REST fallback for opinion text (deadline-guarded and paced via cl_get)."""
-    o = update.cl_get("/api/rest/v4/opinions/%s/" % oid, deadline)
-    for f in ("plain_text", "html_with_citations", "html", "xml_harvard", "html_lawbox", "html_columbia"):
-        v = o.get(f)
-        if v:
-            if f != "plain_text":
-                v = html.unescape(re.sub(r"<[^>]+>", " ", v))
-            return re.sub(r"[ \t]+", " ", v).strip()
-    return ""
 
 
 def citer_pdf_url(r):

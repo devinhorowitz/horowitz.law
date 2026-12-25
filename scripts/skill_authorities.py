@@ -139,7 +139,7 @@ def main(argv=None):
     curated = {}
     if os.path.exists(prev_path):
         try:
-            curated = json.load(open(prev_path)).get("curated", {})
+            curated = json.load(open(prev_path, encoding="utf-8")).get("curated", {})
         except Exception:
             pass
 

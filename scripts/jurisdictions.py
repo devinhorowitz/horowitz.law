@@ -79,7 +79,6 @@ ACTIVE = active_key()
 _cfg = JURISDICTIONS[ACTIVE]
 _courts = _cfg["courts"]
 
-LABEL = _cfg["label"]                                   # e.g. "Georgia"
 JURISDICTION = ACTIVE                                    # active jurisdiction key, e.g. "ga"
 # Federal-overlay jurisdictions: states this watch does not cover in full,
 # registered AFTER active_key() so they can be overlaid and (partially) monitored

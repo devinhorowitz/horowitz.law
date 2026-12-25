@@ -71,7 +71,7 @@ JSON_PATH = os.path.join(REPO, "opinions.json")
 DAYS       = int(os.environ.get("DIGEST_DAYS") or siteconfig.DIGEST_DAYS)
 DRY_RUN    = (os.environ.get("DIGEST_DRY_RUN") or "").lower() in ("1", "true", "yes")
 DRAFT      = (os.environ.get("DIGEST_DRAFT") or "").lower() in ("1", "true", "yes")  # create but do not send
-SITE       = (os.environ.get("SITE_URL") or "https://horowitz.law/opinions").rstrip("/")
+SITE       = (os.environ.get("SITE_URL") or siteconfig.SITE_URL + "/opinions").rstrip("/")
 # Defaults live in siteconfig.py (the repo is the master of its own configuration); the env
 # var -- a repo Variable, when one is set -- still wins, as a break-glass override.
 FROM       = os.environ.get("DIGEST_FROM") or siteconfig.DIGEST_FROM

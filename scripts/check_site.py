@@ -106,7 +106,6 @@ ASSET_DIR = "a"   # served copies live at public/a/<stem>.<hash>.<ext>
 # Directories under public/ that belong to separate pages with their own asset scheme, exempt from
 # the no-?v= rule (item 2a): /ga-alert-coverage/ loads its own coverage.js?v=...
 FOREIGN_DIRS = ("ga-alert-coverage/",)
-HEADERS_PATH = os.path.join(WEB, "_headers")
 HASH_LEN = 10   # hex chars of sha256 in the hashed filename; plenty against collision here
 # The service worker's canonical file, and the legacy copy kept byte-identical so a browser whose
 # registration still points at /sw.js keeps updating to the current worker (docs/MAINTENANCE.md).

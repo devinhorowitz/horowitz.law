@@ -19,12 +19,14 @@ state.
 Watch ids carry an "sa:" prefix so update.py's treats loop can tell an authority
 hit (string id) from a feed-card hit (integer cluster_id) and route each correctly.
 
-Pure standard library: imports neither update.py nor treatment_core, so no import
+Pure standard library plus safeio: imports neither update.py nor treatment_core, so no import
 cycle. The Anthropic audit call stays in update.py (which owns the client); this
 module only builds the watch-list, classifies ids, routes via the manifest, holds
 state, and composes summary lines.
 """
 import json, re, datetime
+
+import safeio  # crash-safe atomic writes (the state file is committed)
 
 PREFIX = "sa:"
 _CITER_FIELDS = ("cluster_id", "name", "court", "date", "kind", "note")
@@ -94,8 +96,7 @@ def load_state(path):
 
 
 def save_state(path, state):
-    json.dump(state, open(path, "w", encoding="utf-8"),
-              indent=2, ensure_ascii=False, sort_keys=True)
+    safeio.atomic_write_text(path, json.dumps(state, indent=2, ensure_ascii=False, sort_keys=True))
 
 
 def already_seen(state, authority_name, citer_cluster_id):
