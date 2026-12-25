@@ -1,19 +1,18 @@
 # HANDOFF.md
 
-Updated 2026-12-23. The session-to-session working reference: where the site stands, what is
+Updated 2026-12-25. The session-to-session working reference: where the site stands, what is
 open, and the external loose ends. The durable how-to lives in the docs below; shipped history
 lives in ROADMAP.md.
 
-To brief a new session: "Fetch and read the codeload tarball of main,
-<https://codeload.github.com/devinhorowitz/horowitz.law/tar.gz/refs/heads/main>, read ../AGENTS.md,
-then <task>." Use codeload, not raw.githubusercontent, which lags by minutes.
+To brief a new session: "Clone devinhorowitz/horowitz.law, read AGENTS.md, then <task>." A session
+without git access reads the codeload tarball instead (AGENTS.md, "Seeing the true state of main").
 
 ## The docs
 
 Read these before changing anything:
 
-- ../AGENTS.md: how to operate the repo, verifying state, deploying, validating, the session
-  protocol, and the landmines.
+- ../AGENTS.md: how to operate the repo, verifying state, deploying, validating, the coding
+  conventions, the session protocol, and the landmines.
 - MAINTENANCE.md: what to edit and what is generated, the workflow catalog, the common tasks, and
   dormant mode with its resume checklist.
 - PIPELINE.md: how the opinions pipeline works and how to tune it, the opinions.json card schema,
@@ -24,7 +23,7 @@ Read these before changing anything:
 
 This file carries the current working state; those carry the durable how-to.
 
-## Where the site stands (verified 2026-12-23)
+## Where the site stands (verified 2026-12-25)
 
 **Paused since 2026-10-01.** The Anthropic Console ran out of credit on 2026-10-01, the third
 time since July (after 2026-07-26 and 2026-09-10). Until the switch below landed, every job that
@@ -39,9 +38,8 @@ the resume checklist.
 127 cards, the newest filed 2026-09-29: Court of Appeals of Georgia 48, Eleventh Circuit 31,
 Supreme Court of Georgia 21, Florida District Courts of Appeal 17, SCOTUS 6, Supreme Court of
 Florida 2, Supreme Court of Alabama 2. The Court of Civil Appeals of Alabama has not carded.
-Production equals `main`: the last deploying commit is 053d7ca (PR #388, 2026-12-12), and every
-commit since is keepalive or link-checker state, which deploys nothing. Every scheduled run since
-2026-12-10 is green.
+Production equals `main`: the live pages were compared byte for byte on 2026-12-25. Every scheduled
+run since 2026-12-10 is green.
 
 The model pins have not moved since the pause: claude-opus-5 (the summarizer and the watch
 writers), claude-sonnet-5 (triage, the two guards, treatment), claude-haiku-4-5 (the screens) and
@@ -51,24 +49,21 @@ claude-fable-5 (held-card review, diagnose, dep-review).
 
 - the keepalive (maintain.yml's own job, daily). It is the only thing stopping GitHub from
   disabling every scheduled workflow after 60 days.
-- render-sync (daily). It refreshes its PR (#391) every day, and nobody merges it (see Open pull
-  requests).
-- links (a weekly crawl and a daily re-check of suspects). It keeps issue #382 open on the 9 dead
-  gasupreme.us links.
+- render-sync (daily). It opens a PR when the pages drift; nobody but a person merges it (see Open
+  pull requests and issues).
+- links (a weekly crawl and a daily re-check of suspects). It keeps issue #382.
 - lighthouse (Mondays).
-- heartbeat (daily): the keepalive-age check, and the skill-manifest age check, which comments on
-  issue #343 every day.
+- heartbeat (daily): the keepalive-age check. The skill-manifest age check waits for the resume.
 - model-watch's free check (daily; a GET of the Models API, no credit). It lists claude-opus-5-6,
   claude-sonnet-5-6 and claude-haiku-5-5 as newer than the pins (claude-fable-5-2 is reported,
   never proposed), and its daily success suggests the API key is still valid.
-- CI, ruff, CodeQL, Dependabot, automerge (which merges nothing), and reclaim-probe (an expired
-  experiment, being deleted).
+- CI, ruff, CodeQL, Dependabot, and automerge (which merges nothing).
 
 GitHub fires only about 2 of the 6 four-hourly opinions slots a day (64 runs in the last 30 days,
 against 5.4 a day in August). No external monitor exists: `HEARTBEAT_PING_URL` is unset, so nothing
 outside GitHub notices if every cron dies.
 
-## Fixed in December (PRs #379-#388)
+## Fixed in December (PRs #379-#404, and the 2026-12-25 sweep)
 
 - #379: the CSP console errors that broke the service worker and the speculation rules; tighter
   CSP guards in `check_site`; the service worker no longer pins pages; LF line endings everywhere.
@@ -85,46 +80,35 @@ outside GitHub notices if every cron dies.
 - #388: Pages Functions run only on `/api/subscribe` and `/mcp` (`_routes.json`), so static
   requests stop counting against the Functions cap; pages.dev answers with noindex instead of a
   redirect.
+- #389, #392-#396: the Dependabot bumps, including pypdf 7.4.0, which cleared the high-severity
+  alerts. Check the first Monday Lighthouse run on the new major (#392).
+- #398: the Supreme Court of Georgia host moved to gasupreme.gov, with the 9 official links
+  rewritten.
+- #399: the request shapes made safe for the newer models, so the December candidates can be judged.
+- #400: maintain's golden check is memoized with a weekly canary, and its re-validation is batched.
+- #401: the CourtListener limits moved into siteconfig, reclaim-probe.yml deleted, and heartbeat's
+  skill-manifest check made dormant-aware.
+- #402: the docs refreshed for the pause.
+- #404: `/mcp` answers a GET for an event stream with 405, so clients stop reconnecting (issue #403).
+- 2026-12-25, straight to `main`: a style, documentation and convention sweep. Dead code and unused
+  CSS removed, stale comments corrected, the lint rules extended (`ruff.toml`), every doc checked
+  against the code, and the conventions written down in ../AGENTS.md. No behavior change.
 
 ## Open pull requests and issues
 
-automerge merges none of these: its author checks compare `github-actions[bot]` and
-`dependabot[bot]`, and `gh` reports `app/github-actions` and `app/dependabot`. Each needs a person.
-The Dependabot PRs are green on smoke and the Cloudflare preview; #391's preview built, and its CI
-has not run: each run waits for a person to approve it (a bot PR).
+Three Dependabot bumps opened on 2026-12-25: #405 (harden-runner 2.24.1), #406 (lighthouse-ci-action
+13.9.0) and #407 (pypdf 7.4.2). automerge will not merge them: its author checks compare
+`github-actions[bot]` and `dependabot[bot]`, and `gh` reports `app/github-actions` and
+`app/dependabot`. Every PR needs a person. dep-review's filter has the same mismatch, so it reviews
+nothing.
 
-- #395, pypdf 6.21.2 to 7.4.0. Security: it clears the 16 open high-severity pypdf alerts. Merge it
-  before anything parses a court PDF again. #397 (pypdf 7.2.0) duplicates it: close it.
-- #389 (setup-node 7.2.0), #393 (pyyaml 6.0.5), #394 (create-pull-request 8.1.4) and #396
-  (create-issue-from-file 6.1.0): merge.
-- #392, lighthouse-ci-action 13.8.0, a major bump: merge, then check the next Monday Lighthouse run.
-- #391, render-sync: a faithful re-render that drops two cards aged out of the two-year window
-  (both stay in `/archive` and `/o/`). Merge it on or after 2027-01-01, once it has refreshed, so
-  the same merge carries the 2027 footer year.
+Open issues:
 
-Open issues: #343 (the skill manifest dates from 2026-06-20, past its 90-day limit), #356 (the
-model-watch verdict of 2026-10-01, now stale: none of today's candidates is judged), and #382 (the
-gasupreme.us links).
-
-## Being built (2026-12-23)
-
-Five branches, each from `main` at 67ac7bb, built to merge in any order:
-
-- `claude/gasupreme-gov`: the Supreme Court of Georgia moved its site from gasupreme.us to
-  gasupreme.gov. The branch moves `GASUPREME_HOST`, the fallback in `official_ga.py` and the
-  opinions.yml allowlist, and rewrites the 9 official links in opinions.json with a re-render.
-  Without it, the Georgia intake loses its release dating and official PDFs on resume.
-- `claude/model-readiness`: makes the newer models safe to judge. It adds them to
-  `EFFORT_DOCUMENTED` (so a candidate runs at the same effort as its incumbent), sets effort for
-  the Haiku roles, raises `max_tokens` on the Haiku screens so thinking fits, makes response
-  parsing tolerate thinking blocks, and corrects the comment on the undated Haiku alias.
-- `claude/maintain-cost`: memoizes maintain's daily golden check with a weekly canary, and moves
-  `MAINTAIN_BATCH` into siteconfig. The golden check is the largest line of a normal month.
-- `claude/dormant-hygiene`: moves the CourtListener limits into siteconfig and drops the
-  `vars.CL_PER_*` wiring; fixes the `cl_rate.py` docstring and the "optional token" wording;
-  deletes reclaim-probe.yml; makes heartbeat's skill-manifest check dormant-aware.
-- `claude/docs-refresh`: this file, the AGENTS.md landmines, the resume checklist, PIPELINE's cost
-  and treatment wording, and the requirements comments.
+- #343: the skill manifest dates from 2026-06-20, past its 90-day limit.
+- #356: the model-watch verdict of 2026-10-01, now stale. None of today's candidates is judged.
+- #382: the link checker. The gasupreme.us links behind it were fixed by #398; close it once a
+  Monday crawl comes back clean.
+- #403: the daily Workers request limit. Close it once a full day after #404 stays under the cap.
 
 ## Cost
 
@@ -136,17 +120,15 @@ PIPELINE.md, "Cost".
   built. About $41 at the same quality, with Batches and a Haiku pretriage tier in the backfill
   sweep and the request-shape fixes in before the evals. A dry run over the whole backfill window
   adds about $55, because a dry run still pays for every model call.
-- **Normal month**: about $51 as built. The largest line is maintain's daily golden check (about
+- **Normal month**: about $51 before #400. The largest line was maintain's daily golden check (about
   $23), then the funnel (about $13), maintain's re-validation (about $6) and one model-watch eval
-  (about $4). About $23 after the golden-check memo and batching (maintain's re-validation, the
-  carried triage and guard work, the model-watch evals). About $18 once the newer Haiku and Opus
-  pass the golden set.
+  (about $4). #400 memoized the first and batched the third. About $23 once the carried triage and
+  guard work and the model-watch evals also go through Batches. About $18 once the newer Haiku and
+  Opus pass the golden set.
 - **Recommended top-up: $300**, in a Console workspace for this key with a spend limit: about $150
-  for the catch-up month, then about $75 a month as built, or about $40 after the golden-check
-  memo. $300 covers the catch-up plus about three months as built, with about $67 to spare, or
-  about nine months at $23. Read the Console Usage page after two weeks and recalibrate before
-  buying more. Do not buy a year up front until the Billing terms say whether prepaid credits
-  expire.
+  for the catch-up month, then about $40 a month. $300 covers the catch-up plus about nine months
+  at $23. Read the Console Usage page after two weeks and recalibrate before buying more. Do not buy
+  a year up front until the Billing terms say whether prepaid credits expire.
 
 ## Operating doctrine
 
@@ -166,42 +148,39 @@ the editorial content, not repeated there:
 
 ## Open work
 
-The ranked queue, short form. Steps 1-4 need no credit.
+The ranked queue, short form. Steps 1-2 need no credit.
 
-1. Merge the Dependabot PRs (above): #395 first, close #397.
-2. Land the five branches above.
-3. CourtListener: the account is on the free tier (5 requests a minute, 50 an hour, 125 a day, no
-   membership), shared with interactive research. Until the limits live in siteconfig, set the
-   `CL_PER_*` Variables to 5/50/125 or delete them. Confirm the `COURTLISTENER_TOKEN` secret:
+1. CourtListener: the account is on the free tier (5 requests a minute, 50 an hour, 125 a day, no
+   membership), shared with interactive research. Confirm the `COURTLISTENER_TOKEN` secret:
    anonymous REST requests now get a 401.
-4. The backfill plan (MAINTENANCE.md, resume step 6): a narrow dry run only, windows sized to one
+2. The backfill plan (MAINTENANCE.md, resume step 6): a narrow dry run only, windows sized to one
    dispatch, dispatches scheduled against the daily quota. Optional first: add Batches and the
    Haiku pretriage tier to backfill's sweep mode (size M), which brings the backfill from about $55
    to about $26.
-5. Fund the Console: $300 with a spend limit.
-6. Resume in the MAINTENANCE.md order: the free model-watch check; the paid eval of the new
-   candidates (about $7-10 once model-readiness has landed; close #356); maintain with
-   `run_while_dormant` (about $1); legislation before 2027-01-29; the backfill (about $55 as built);
-   regenerate `skill-authorities.json`; clear `DORMANT` (the funnel then walks about 105 Supreme
-   Court of Georgia items, 8 a run); a digest dry run.
-7. Date-forced, funded or not: merge render-sync on or after 2027-01-01 and again before
+3. Fund the Console: $300 with a spend limit.
+4. Resume in the MAINTENANCE.md order: the free model-watch check; the paid eval of the new
+   candidates (about $7-10; close #356); maintain with `run_while_dormant` (about $1); legislation
+   before 2027-01-29; the backfill (about $55 as built); regenerate `skill-authorities.json`; clear
+   `DORMANT` (the funnel then walks about 105 Supreme Court of Georgia items, 8 a run); a digest dry
+   run.
+5. Date-forced, funded or not: merge render-sync on or after 2027-01-01 and again before
    2027-05-30 (`security.txt`).
-8. The legislation backlog: about six weekly runs. Start by mid-February 2027; the General Assembly
+6. The legislation backlog: about six weekly runs. Start by mid-February 2027; the General Assembly
    convenes 2027-01-11.
-9. Treatment catch-up by hand, after the backfill (they share the CourtListener quota): 10 cards
+7. Treatment catch-up by hand, after the backfill (they share the CourtListener quota): 10 cards
    never swept, about 30-35 citers, $0.2-1.2.
-10. Further cost levers, saving about $8-10 a month: carry triage and guard batches to the next
-    run, run the golden evals through Batches, repin to Haiku 5.5 and Opus 5.6 if they pass, retire
-    the model smell pass (the owner's call: 0 recoveries in 37 reads), move the Fable pins to
-    claude-fable-5-2 (20% cheaper).
-11. Hygiene: delete the 24 merged or stale branches and turn on "Automatically delete head
-    branches"; decide whether automerge should accept the `app/...` logins, which turns on
-    unattended merges (the owner's call).
-12. Cloudflare: turn off Web Analytics auto-injection (its beacon is blocked by the CSP and costs a
+8. Further cost levers, saving about $8-10 a month: carry triage and guard batches to the next
+   run, run the golden evals through Batches, repin to Haiku 5.5 and Opus 5.6 if they pass, retire
+   the model smell pass (the owner's call: 0 recoveries in 37 reads, and the review date in
+   PIPELINE.md, 2026-11-30, has passed), move the Fable pins to claude-fable-5-2 (20% cheaper).
+9. Hygiene: delete the leftover branches (34 on 2026-12-25, 23 of them merged) and turn on
+   "Automatically delete head branches"; decide whether automerge should accept the `app/...`
+   logins, which turns on unattended merges (the owner's call).
+10. Cloudflare: turn off Web Analytics auto-injection (its beacon is blocked by the CSP and costs a
     Lighthouse console error); keep hunting the zone-wide ACAO header (below).
-13. Monitoring: set `HEARTBEAT_PING_URL` and add its host to heartbeat's allowlist; find out why
+11. Monitoring: set `HEARTBEAT_PING_URL` and add its host to heartbeat's allowlist; find out why
     GitHub fires so few opinions slots; fix or remove diagnose.yml, which never triggers.
-14. Optional recoveries: the 311 unpublished Eleventh Circuit opinions in the gap (about 3 cards)
+12. Optional recoveries: the 311 unpublished Eleventh Circuit opinions in the gap (about 3 cards)
     by a separate sweep; FMCSA rule 2026-20325, already past the 45-day regulations lookback, by a
     one-off longer lookback; pin the `/opinions` window to the `DORMANT` date if the pause goes on.
 
@@ -231,8 +210,9 @@ Feature candidates:
 
 - Actual spend. The Console Usage & Cost export and the Billing purchase history would replace the
   ±50% reconstruction.
-- Repository Variables and secrets could not be read from a session (`CL_PER_*`, `MAINTAIN_BATCH`,
-  `OPINIONS_*_BATCH_SEC`, `OPINIONS_FABLE_REVIEW`, `LEGISLATION_*`). Check them in Settings; by
+- Repository Variables and secrets could not be read from a session (`OPINIONS_*_BATCH_SEC`,
+  `OPINIONS_FABLE_REVIEW`, `LEGISLATION_*`, `TREATMENT_*`, `DIGEST_*`). `CL_PER_*` and
+  `MAINTAIN_BATCH` are no longer read; delete them if they are still set. Check them in Settings; by
   the standing rule, any that is not a secret belongs in `scripts/siteconfig.py`.
 - Do prepaid Console credits expire? Do you want auto-reload?
 - Is the organization under zero data retention? Opus 5.6 needs 30-day retention (a ZDR
