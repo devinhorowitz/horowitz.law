@@ -2,6 +2,10 @@
 #   E9  syntax errors
 #   F   pyflakes: undefined names, unused imports and variables
 #   B   flake8-bugbear: likely bugs
+# plus rules that hold a convention the code already follows everywhere:
+#   E711-E714  comparisons to None/True/False use `is`; `not in` and `is not`
+#   E721, E722  no type() comparison, no bare except
+#   W   no trailing whitespace; one newline at the end of a file
 # Muted as stylistic or benign in this codebase:
 #   B904  exception chaining (re-raise ... from); used deliberately throughout
 #   F541  f-string without a placeholder
@@ -10,6 +14,5 @@
 target-version = "py314"
 
 [lint]
-select = ["E9", "F", "B"]
+select = ["E9", "E711", "E712", "E713", "E714", "E721", "E722", "F", "B", "W"]
 ignore = ["B904", "F541"]
-
