@@ -127,8 +127,8 @@ def test_stamp_audits(tmpdir=None):
     Queue run 26 (2026-09-12) read cluster 10956827 on the full opinion and the summarizer declined
     it. The drop record afterwards still said smell_outcome "deferred" with no audit, because
     stamp_audits did not exist and queue.yml's add-paths did not list the log. smell_check.py
-    re-audits "deferred" records and skips ones carrying a full_opinion audit, so an unstamped
-    decline comes back round and is escalated to the editor again -- the loop audit_log.py was
+    lists "deferred" records and skips ones carrying a full_opinion audit, so an unstamped
+    decline comes back round and is put to the editor again -- the loop audit_log.py was
     written to end. These checks pin the write, the matching, and the two refusals."""
     import io, json, tempfile
     import update
@@ -195,8 +195,8 @@ BASE = [_rec(1, "Café Co. v. Müller"), _rec(2, "Other"),
 
 
 def test_stamp_audits_writes_compact():
-    """The log is compact everywhere else it is written (update._log_rejections, audit_log.save,
-    smell_check), and stamp_audits wrote it with json.dumps' spaced default -- a rewrite of every
+    """The log is compact everywhere else it is written (update._log_rejections, audit_log.save),
+    and stamp_audits wrote it with json.dumps' spaced default -- a rewrite of every
     one of ~2,700 lines for a one-record stamp, so the commit collided with any funnel append in
     flight. A stamp must leave every line it did not touch byte-identical."""
     with tempfile.TemporaryDirectory() as d:

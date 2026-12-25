@@ -230,9 +230,10 @@ MAINTAIN_BATCH = True
 # a real run. Override for one run with OPINIONS_GOLDEN_CANARY_DAYS.
 GOLDEN_CANARY_DAYS = 7
 
-# Which rejection-log stages the weekly retro drop-reason audit (scripts/smell_check.py) reads.
-# It audited "triage" only, on the stated premise that "screen/pretriage reasons are category
-# labels, already drop-shaped" -- safe by construction. They are not. The screen sees a caption
+# Which rejection-log stages the weekly drop-reason report (scripts/smell_check.py) lints. The report
+# is free: its model pass was retired on 2026-12-25. It once read "triage" only, on the stated
+# premise that "screen/pretriage reasons are category labels, already drop-shaped" -- safe by
+# construction. They are not. The screen sees a caption
 # and an opening excerpt, and on 2026-08-16 an audit of the log found 12 adversarial
 # "In re: A v. B" captions discarded on the prefix alone, two of them Supreme Court of Alabama
 # insurance decisions (SC-2025-0918, State Farm protective-order sharing; SC-2025-1015, a
@@ -244,13 +245,14 @@ GOLDEN_CANARY_DAYS = 7
 # watching, not on symmetry. Override for one run with SMELL_STAGES=triage,screen,pretriage.
 SMELL_STAGES = ["triage", "screen"]
 
-# Which model audits those drop reasons. "" means INHERIT: update.py resolves the smell model from
-# the treatment-audit model, which in turn inherits the tier-3 summarizer pin, so repinning the
-# summarizer once carries the whole chain. That inheritance was severed in practice -- two
-# workflows set OPINIONS_SMELL_MODEL to a hardcoded 'claude-opus-5', which always won over the
+# Which model runs the funnel's in-run audit of its own triage-drop reasons (update.py tier 2.5). ""
+# means INHERIT: update.py resolves the smell model from the treatment-audit model, which in turn
+# inherits the tier-3 summarizer pin, so repinning the summarizer once carries the whole chain. That
+# inheritance was severed in practice -- two workflows set OPINIONS_SMELL_MODEL to a hardcoded 'claude-opus-5', which always won over the
 # fallback, so a repin of the summarizer would have left the audit on the old model silently and
 # forever. Set a model id here to pin the audit independently of the summarizer, or "off" to
-# disable the drop-reason audit entirely. OPINIONS_SMELL_MODEL remains a one-run override.
+# disable the in-run audit (the weekly lints need no model and keep running). OPINIONS_SMELL_MODEL
+# remains a one-run override.
 SMELL_MODEL = ""
 
 # CourtListener REST limits for this project's account, in requests per minute, per hour and per
@@ -339,7 +341,7 @@ MODEL_EFFORT = {
     "guard_fidelity":     "high",   # the Sonnet cross-check of the drafted holding
     "guard_completeness": "high",   # the Sonnet check for an omitted material holding
     # Audits (update.py).
-    "smell":              "high",   # the Opus drop-reason audit (smell_check.py too)
+    "smell":              "high",   # the funnel's in-run Opus audit of its triage-drop reasons
     "treatment_audit":    "high",   # the Opus escalated treatment audit of a feed card
     "authority_audit":    "high",   # the Opus adverse-treatment audit of a relied-on authority
     # Fable senior review (fable_review.py: the held-card review and maintain's published-card review).

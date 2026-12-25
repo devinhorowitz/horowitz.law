@@ -116,7 +116,7 @@ jobs:
         run: python scripts/queue_cases.py
 
       # The drop-reason audit verdicts this run established go STRAIGHT TO MAIN, not through
-      # the editorial PR, exactly as smell.yml commits the same file. They are bookkeeping: they
+      # the editorial PR, exactly as the funnel commits the same file. They are bookkeeping: they
       # record that a human-grade read happened, and nothing about them needs an editor's eye.
       #
       # They used to ride the PR (add-paths, 2026-09-12). That was wrong in a way that only shows

@@ -194,8 +194,8 @@ def stamp_audits(stamps, path=None, ts=None):
     opinion. That is the strongest read this project performs, and until now its result lived only
     in the PR body: the drop record kept whatever the funnel had decided weeks earlier, so the next
     tool to look at the log could not tell a drop nobody had checked from one a forced read had
-    settled. smell_check.py re-audits records whose in-run escalation was "deferred" and skips any
-    carrying a full_opinion audit, so an unstamped decline comes back round and is escalated to the
+    settled. smell_check.py lists records whose in-run escalation was "deferred" and skips any
+    carrying a full_opinion audit, so an unstamped decline comes back round and is put to the
     editor again -- the exact loop audit_log.py was written to end for issues #283 and #293.
 
     Found 2026-09-12: queue run 26 read 10956827 (Wells Fargo Fin. Sys. Fla. v. 5307 CWELT-2008)

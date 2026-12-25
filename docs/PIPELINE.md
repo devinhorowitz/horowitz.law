@@ -192,30 +192,27 @@ quote is not present is dismissed, and on a flag each re-asks and stands only on
 attempts (`OPINIONS_CROSSCHECK_TRIES`, `OPINIONS_COMPLETENESS_TRIES`). Screen
 and triage drops are appended to `opinions_rejections.jsonl` for periodic recall review.
 
-That recall review is itself automated (tier 2.5, the "smell test"), and it runs in TWO passes
-that cover different stages. Keep them apart, because which drops get a same-run second opinion
-and which wait a week is not obvious from the config:
+That recall review is partly automated, in two places:
 
-- **In-run**, inside `update.py`: **triage drops only**, held as they are dropped and audited
-  before the run ends, so a suspect one can be escalated to the summarizer in the same run and
-  still be carded. This is hardcoded at the triage drop site; `SMELL_STAGES` does not reach it.
-- **Weekly**, `smell.yml` running `scripts/smell_check.py` (Mondays 13:43 UTC): the retro pass
-  over the logged backlog, and the ONLY pass that audits **screen** drops. It reads
-  `siteconfig.SMELL_STAGES`, and a suspect it finds is surfaced on a tracking issue with
-  ready-to-paste `queue.txt` force lines rather than escalated automatically.
+- **In-run**, inside `update.py` (tier 2.5, the "smell test"): a model audits the reasons of this
+  run's **triage drops only**, held as they are dropped, so a suspect one can be escalated to the
+  summarizer in the same run and still be carded. It is hardcoded at the triage drop site;
+  `SMELL_STAGES` does not reach it.
+- **Weekly**, `smell.yml` running `scripts/smell_check.py` (Mondays 13:43 UTC): a free report with no
+  model call. It lists the in-run escalations whose read never happened, with ready-to-paste
+  `queue.txt` force lines, and runs the two reason lints below over the logged reasons of
+  `siteconfig.SMELL_STAGES`. It reads the log and never rewrites it.
 
-So a screen drop's recall check is weekly and editor-mediated, not same-run and automatic. That
-is the deliberate trade: screen runs on every candidate, so auditing it in-run would put the
-audit in the funnel's hot path for the cheapest, highest-volume gate.
+The weekly job also had a model pass until 2026-12-25, and it was the only one that audited **screen**
+drops (see "Standing decision" below). A screen drop's reason is now linted, not judged.
 
 `siteconfig.SMELL_STAGES` is today `["triage", "screen"]`. Screen was added on 2026-08-16 after an
 audit of the log found 12 adversarial `In re: A v. B` captions discarded on the prefix alone, two
 of them Supreme Court of Alabama insurance decisions that belonged in the feed: of 1,502 logged
 drops, the 1,163 screen drops had never had a reason checked, because screen is the blindest gate
-and was the only unwatched one. Pretriage is deliberately still absent -- its drops are unaudited
-too, but it reads the full opinion, so its reasons are not caption guesses; it goes in when there
-is evidence it needs watching, not on symmetry. `SMELL_STAGES=triage,screen,pretriage` overrides
-for one run.
+and was the only unwatched one. Pretriage is deliberately still absent: it reads the full opinion,
+so its reasons are not caption guesses; it goes in when there is evidence it needs watching, not on
+symmetry. `SMELL_STAGES=triage,screen,pretriage` overrides for one run.
 
 The audit model is `siteconfig.SMELL_MODEL`. Empty (the default) means INHERIT: it resolves to the
 treatment-audit model, which inherits the tier-3 summarizer pin, so repinning the summarizer once
@@ -225,26 +222,21 @@ inheritance had been severed in practice -- two workflows set `OPINIONS_SMELL_MO
 hardcoded id, which always won over the fallback, so a repin of the summarizer would have left the
 audit on the old model silently and forever.
 
-Both passes judge the same way. The one-line drop reason is the only trace a drop leaves, so the
-smell model reads those reasons on their face -- no opinion text -- and marks any that state no disqualifier
-the triage standard recognizes (a keep-shaped topic label, a ground like "unpublished" that the
-standard does not use, a missing reason). It is also shown the case NAME, which is what makes the
-pass work on screen drops specifically: a reason of juvenile, dependency or probate for a case
-captioned against a named insurer, company or government body is a guess from the caption rather
-than a disqualifier, and `In re` / `Ex parte` carry no subject at all. In the in-run pass a
-suspect drop is escalated to the tier-3 summarizer for one full read in the same run, which cards
-it or confirms the drop -- the same second
-opinion the queue's `!` force flag buys, automated, capped at
+The one-line drop reason is the only trace a drop leaves, so the smell model reads those reasons on
+their face -- no opinion text -- and marks any that state no disqualifier the triage standard
+recognizes (a keep-shaped topic label, a ground like "unpublished" that the standard does not use, a
+missing reason). It is also shown the case NAME: a reason of juvenile, dependency or probate for a
+case captioned against a named insurer, company or government body is a guess from the caption rather
+than a disqualifier, and `In re` / `Ex parte` carry no subject at all. A suspect drop is escalated to
+the tier-3 summarizer for one full read in the same run, which cards it or confirms the drop -- the
+same second opinion the queue's `!` force flag buys, automated, capped at
 `OPINIONS_SMELL_MAX_ESCALATIONS` per run (default 5) and twin-checked against the run's dedup
 index like every other route to the summarizer. The pass is fail-open in both senses: nothing
 in it -- including a misconfigured smell model -- ever aborts the run or changes a drop, and a
-drop the model never actually judged is left un-stamped rather than marked clean, so it stays
-visible downstream. Each genuinely audited rejection record is stamped with the verdict
-(`smell`, `smell_note`, `smell_outcome`; an escalation whose read never happened is stamped
-`deferred`), and the weekly `smell.yml` job (`scripts/smell_check.py`) closes the loop: it
-audits the logged backlog plus anything un-stamped or deferred, persisting progress after
-every chunk, and surfaces suspects on a tracking issue with ready-to-paste `queue.txt` force
-lines for editor review.
+drop the model never actually judged is left un-stamped rather than marked clean. Each genuinely
+audited rejection record is stamped with the verdict (`smell`, `smell_note`, `smell_outcome`). An
+escalation whose read never happened is stamped `deferred`, and the weekly report lists it until
+someone queues it and the read is recorded.
 
 ### Message Batches: what happens when a batch misses its deadline
 
@@ -294,37 +286,37 @@ batch is lost. Before 2026-10 a carried batch's results were returned in place o
 requests: smell verdicts landed on the wrong drops, and current summarize candidates went undrafted
 with no log line. `scripts/test_batch_resume.py` pins the fixed behaviour against a fake Batch API.
 
-### Standing decision: the recall audit runs to 2026-11-30
+### Standing decision: the weekly model audit is retired
 
-**Decided 2026-08-29 by the owner of the feed. Revisit on or after 2026-11-30.**
+**Decided 2026-12-25 by the owner of the feed.** It replaces the decision of 2026-08-29 to keep the
+audit for one more quarter and review it on or after 2026-11-30.
 
-Two audits read **37 drops through the full opinions and recovered nothing** (#283, then #293).
-That is the entire recorded history of the model-driven recall audit finding a lost case: zero. The
-question it was built to answer — *is the funnel throwing away cases that belong?* — now has an
-answer for every drop anyone has actually checked, and the answer is no.
+The weekly job used to send un-audited drop reasons to the smell model and file the suspect ones for
+an editor. By mid-September, 54 opinions from its reports had been read in full (#283, #293, #311),
+and **not one became a card**. The September batch is the closest it came: five of its fourteen
+suspects had been dropped by the screen on grounds the prompt does not allow. The four with any
+bearing on the feed were queued, and the summarizer read and declined all four. So the audit could
+find a bad *reason*; it never recovered a *case*.
 
-The call is to **keep it in rotation for one more quarter, then take it out**, and the reason is not
-sentiment about the recall question. It is that three signals shipped in August have no history yet:
+What stays:
 
-| Signal | Reading on 2026-08-29 | What to look for |
-|---|---|---|
-| `category_invalid` | 0 (contract is new; 1,800 records predate it) | Any sustained non-zero rate means a gate is emitting tokens off its own closed list |
-| unsupported quotes, **firm** | 1 firm (an echo) / 46 unverifiable | Firm findings only accrue on records carrying `evidence`; a rising firm rate is fabricated evidence, live. Watch `echoed_quote` separately: a non-zero rate after the prompt fix means the rule did not take |
-| `hedge` | 55 of 1,634 (3.4%) | A jump follows a prompt edit that loosened the commit rule |
+- the **in-run** audit of triage drops, a separate pass that has recovered cards (`smell_outcome`
+  `carded` in the log), and `siteconfig.SMELL_MODEL`, which now drives only that;
+- the weekly report on unread escalations and the two reason lints, all free;
+- `audit_log.py`, and every verdict the retired pass wrote.
 
-None of those can be read yet, because all three depend on drops logged *after* the contract
-existed. A quarter is roughly how long it takes the log to fill with records that carry evidence and
-a token. Pulling the audit now would remove the weekly job that surfaces them before anyone has seen
-a single quarter of data.
+What is given up: nothing judges a screen drop's reason any more. The deterministic signals are the
+watch on it, and each has a reading to compare against:
 
-**At review, the question is not "did it find recoveries."** It is whether the three deterministic
-signals above have made the model pass redundant. If they have, retire it: set `siteconfig.SMELL_MODEL`
-to `"off"` and drop the Monday cron, leaving the lints and `audit_log.py` in place. If a firm
-unsupported-quote or invalid-category rate is doing real work by then, the model pass was never the
-thing carrying the load and retiring it costs nothing either way.
+| Signal | 2026-08-29 | 2026-12-25 | What to look for |
+|---|---|---|---|
+| `category_invalid` | 0 (contract new) | 2 of 835 records with a token | A sustained rate means a gate is emitting tokens off its own closed list |
+| unsupported quotes, **firm** | 1 (an echo) | 6 of 674 records with evidence, 5 of them echoes | A rising rate is fabricated evidence, live. Watch `echoed_quote` separately: a rate that stays up after the prompt fix means the rule did not take |
+| `hedge` | 55 of 1,634 (3.4%) | 58 of 2,359 (2.5%) | A jump follows a prompt edit that loosened the commit rule |
 
-Recorded here rather than in an issue comment on purpose. A decision that lives only in a thread is
-the same failure the `audit` block exists to end — see the section above.
+To bring the pass back, revert the commit that retired it. Recorded here rather than in an issue
+comment on purpose. A decision that lives only in a thread is the same failure the `audit` block
+exists to end — see "What a drop record has to carry" below.
 
 ### The hedge lint, and why it does not gate anything
 
@@ -332,14 +324,14 @@ Two audits of the same log (#283, then #293) read **36 drops through the full op
 recovered nothing**. The screen is not losing in-scope cases; it is writing reasons that do not
 support the drop it made. Those are different defects, and only the second one is still open.
 
-So a second, deterministic pass runs beside the model: `update.hedged_reason` flags any logged
+So a deterministic pass checks the reasons themselves: `update.hedged_reason` flags any logged
 reason that hedges its category (`likely`, `appears to be`, `suggests`). It is stamped onto the
 rejection record as `hedge` at the single choke point in `_log_rejections`, costs nothing, needs no
 model, and reports as a **separate section** of `scripts/smell_suspects.md` with **no queue lines**.
 
 The separation is the design, not tidiness. Every hedged drop read so far was the *right* drop, so
 routing them to the queue would spend an Opus read and an editor's attention re-confirming a
-correct answer. A hedge is evidence about the REASON; a smell suspect is a claim about the CASE.
+correct answer. A hedge is evidence about the REASON; an unread escalation is a claim about the CASE.
 Mixing them would turn a reason-quality report into false recall alarms.
 
 `indicates` is in the prompt's ban list but deliberately **not** in the lint: across 1,495 logged
@@ -374,7 +366,7 @@ would be indistinguishable from a record logged before capture existed.
 cluster or a TSV batch at a time. `depth` is the load-bearing field: `reason_only` is what the smell
 model does and can only ever find a bad *reason*; `full_opinion` means someone read the case, and
 that is the claim that retires a drop. A weaker finding never overwrites a stronger one, and
-`smell_check` skips anything already audited at `full_opinion`.
+`smell_check` stops listing an escalation once it is audited at `full_opinion`.
 
 This exists because the #283 and #293 findings lived in GitHub issue comments. The log did not know
 them, so the next tool — a better citator, a cheaper model, whatever comes next — would have re-read
@@ -737,7 +729,7 @@ level through one function, `update.with_effort`:
 | `summarize` (also the redraft of a vetoed case), `triage` | the funnel; `backfill`, `queue_cases`, `golden_check` | Opus 5, Sonnet 5 | `high` |
 | `screen`, `pretriage` | the funnel's Haiku tiers | Haiku 4.5 | `low` (sent as none to Haiku 4.5) |
 | `guard_fidelity`, `guard_completeness` | the finish-time guards, sync and batched; `maintain` re-validation | Sonnet 5 | `high` |
-| `smell`, `treatment_audit`, `authority_audit` | the drop-reason audit (`smell_check` too), the escalated audits | Opus 5 | `high` |
+| `smell`, `treatment_audit`, `authority_audit` | the funnel's in-run drop-reason audit, the escalated audits | Opus 5 | `high` |
 | `fable_review` | Fable review of held cards and of published cards (`maintain`) | Fable 5 | `high` |
 | `treatment` | the treatment watch's classifier | Sonnet 5 | `high` |
 | `courtrules_extract`, `ethics_extract`, `leg_recall`, `leg_write`, `reg_write` | the rule, ethics, legislation and regulation watches | Opus 5 | `high` |
@@ -943,7 +935,7 @@ The largest line is not the funnel but `maintain`'s daily golden check: about $2
 at about $0.76, re-run every day whether or not anything changed). Then come the funnel itself
 (about $13), maintain's synchronous re-validation (about $6), one model-watch eval (about $4),
 legislation (about $2.50), queue (about $1.30), and under $1 between court rules, ethics,
-regulations, the weekly drop-reason audit and dep-review. Memoizing the golden check, so that it
+regulations, the weekly drop-reason audit (its model pass has since been retired) and dep-review. Memoizing the golden check, so that it
 re-runs only when a model, a prompt, an effort or the golden set changes, plus a weekly canary, was
 the first and cheapest lever, worth about $20 a month; it has been in place since 2026-12-23 (PR
 #400), as has batching maintain's re-validation. With maintain's re-validation, the carried

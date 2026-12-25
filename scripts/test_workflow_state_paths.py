@@ -121,7 +121,7 @@ def commits_outside_add_paths(wf_name, filename):
     """True when the workflow explicitly commits `filename` and pushes it to main itself.
 
     That is the OTHER legitimate way to persist a file -- the funnel's own mechanism, and what
-    smell.yml does with this very log -- so it must count, or the check below would force a
+    queue.yml does with this very log -- so it must count, or the check below would force a
     file back onto a review branch where it does not belong."""
     doc = yaml.safe_load(open(os.path.join(WORKFLOWS, wf_name), encoding="utf-8"))
     for job in (doc.get("jobs") or {}).values():

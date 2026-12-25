@@ -4,8 +4,8 @@
 Standard library only; no network and no API key. Stubs update.anthropic_json and batch.run the
 same way test_update.py does. The smell test is the recall audit of triage-drop reasons: a wrong
 parse here silently swallows the audit (fail-open), so these tests pin the request shape, the
-verdict parsing, the fail-open defaults, the empty-reason rule, the escalation cap, and the retro
-script's record selection.
+verdict parsing, the fail-open defaults, the empty-reason rule, the escalation cap, and the free
+weekly report over the log.
 
 Run directly: `python scripts/test_smell.py`.
 """
@@ -236,89 +236,89 @@ def test_no_cross_run_contamination():
         update.anthropic_json, batch.run, update.SMELL_BATCH = real_json, real_batch_run, real_smell_batch
 
 
-def test_retro_selection():
+def test_unread_escalations():
+    """The in-run audit promises a suspect drop a full read. When the read never happens the record says
+    "deferred", and this report is the only thing that brings it back to the editor."""
     recs = [
-        {"stage": "screen", "reason": "criminal"},
-        {"stage": "triage", "reason": "topic label"},
-        {"stage": "triage", "reason": "already audited", "smell": "ok"},
-        {"stage": "pretriage", "reason": "immigration"},
-        {"stage": "triage", "reason": "newest"},
+        {"stage": "triage", "cluster_id": 1, "smell": "suspect", "smell_outcome": "deferred"},
+        {"stage": "triage", "cluster_id": 2, "smell": "suspect", "smell_outcome": "drop-stands"},
+        {"stage": "triage", "cluster_id": 3, "smell": "ok"},
+        {"stage": "triage", "cluster_id": 4, "smell": "suspect", "smell_outcome": "deferred",
+         "audit": {"verdict": "confirmed", "depth": "full_opinion", "by": "x", "ts": "t"}},
+        {"stage": "triage", "cluster_id": 5, "smell": "suspect", "smell_outcome": "deferred",
+         "audit": {"verdict": "confirmed", "depth": "reason_only", "by": "x", "ts": "t"}},
     ]
-    lines = [json.dumps(r) for r in recs] + ["", "not json {{{"]
-    picked, parsed = smell_check.select_records(lines, stages=["triage"], all_flag=False, limit=10)
-    check("retro picks only un-audited triage records",
-          [r["reason"] for r in picked] == ["topic label", "newest"])
+    parsed = smell_check.read_log([json.dumps(r) for r in recs] + ["", "not json {{{"])
     check("corrupt and blank lines are dropped, valid ones parsed", len(parsed) == 5)
-    check("selected records alias the parsed list (annotation reaches the rewrite)",
-          picked[0] is parsed[1])
-    picked_all, _ = smell_check.select_records(lines, stages=["triage"], all_flag=True, limit=10)
-    check("SMELL_ALL re-audits annotated records", len(picked_all) == 3)
-    picked_lim, _ = smell_check.select_records(lines, stages=["triage"], all_flag=True, limit=2)
-    check("limit keeps the most recent records",
-          [r["reason"] for r in picked_lim] == ["already audited", "newest"])
+    ids = [r["cluster_id"] for r in smell_check.unread_escalations(parsed)]
+    check("a deferred escalation is listed", 1 in ids)
+    check("a settled or clean drop is not", 2 not in ids and 3 not in ids)
+    check("a full_opinion audit retires it", 4 not in ids)
+    check("a reason_only audit does not", 5 in ids)
     ql = smell_check.queue_line({"cluster_id": 123, "name": "A v. B", "court": "ca11",
                                  "date": "2026-07-01"}, "keep-shaped")
     check("queue line is a forced bare cluster id", ql.startswith("123 !  # smell: keep-shaped"))
-    deferred = [json.dumps({"stage": "triage", "reason": "x", "smell": "suspect",
-                            "smell_outcome": "deferred"})]
-    picked_def, _ = smell_check.select_records(deferred, stages=["triage"], all_flag=False, limit=10)
-    check("a deferred in-run escalation is re-audited by the retro pass", len(picked_def) == 1)
 
 
-def test_retro_persistence():
+def test_weekly_report_is_free():
+    """The weekly job's model pass was retired on 2026-12-25. It must run with no key and with the
+    in-run audit switched off, call no model, and leave the log byte for byte as it found it."""
     import tempfile
-    real = (update.REJECT_PATH, update.KEY, update.SMELL_MODEL, smell_check.CHUNK,
-            smell_check.OUT, smell_check.DRY_RUN, update.smell_reasons)
-    tmp = tempfile.mkdtemp(prefix="smelltest")
+    real = (update.REJECT_PATH, update.KEY, update.SMELL_MODEL, smell_check.OUT, smell_check.DRY_RUN,
+            update.anthropic_json, batch.run)
+    calls = []
     try:
-        update.REJECT_PATH = os.path.join(tmp, "rej.jsonl")
-        smell_check.OUT = os.path.join(tmp, "suspects.md")
-        update.KEY, update.SMELL_MODEL = "test-key", "test-model"
-        smell_check.CHUNK, smell_check.DRY_RUN = 2, False
-        recs = [{"ts": "t", "stage": "triage", "cluster_id": 100 + i, "name": "Case %d" % i,
-                 "court": "ctapp", "docket": "", "date": "2026-07-01", "url": "",
-                 "reason": "reason %d" % i} for i in range(4)]
-        with open(update.REJECT_PATH, "w") as f:
-            f.write("\n".join(json.dumps(r) for r in recs) + "\n")
-
-        calls = [0]
-
-        def scripted(items, deadline=None):
-            calls[0] += 1
-            if calls[0] == 1:   # chunk 1: one suspect, one ok
-                return {0: {"verdict": "suspect", "note": "keep-shaped"},
-                        1: {"verdict": "ok", "note": ""}}
-            raise RuntimeError("api died mid-run")   # chunk 2: transport failure
-        update.smell_reasons = scripted
-        rc = smell_check.main()
-        check("retro run survives a mid-run failure (exit 0)", rc == 0)
-        lines = [json.loads(l) for l in open(update.REJECT_PATH) if l.strip()]
-        check("chunk 1's verdicts persisted despite the later failure",
-              lines[0].get("smell") == "suspect" and lines[1].get("smell") == "ok")
-        check("failed chunk's records stay un-audited",
-              "smell" not in lines[2] and "smell" not in lines[3])
-        check("suspect carries the review outcome", lines[0].get("smell_outcome") == "review")
-        check("suspects report exists with the queue line",
-              os.path.exists(smell_check.OUT) and "100 !" in open(smell_check.OUT).read())
+        with tempfile.TemporaryDirectory() as tmp:
+            update.REJECT_PATH = os.path.join(tmp, "rej.jsonl")
+            smell_check.OUT = os.path.join(tmp, "suspects.md")
+            update.KEY, update.SMELL_MODEL, smell_check.DRY_RUN = "", "", False
+            update.anthropic_json = lambda *a, **k: calls.append("sync")
+            batch.run = lambda *a, **k: calls.append("batch")
+            recs = [{"stage": "triage", "cluster_id": 100, "name": "A v. B", "court": "ctapp",
+                     "date": "2026-07-01", "reason": "topic label", "smell": "suspect",
+                     "smell_note": "keep-shaped", "smell_outcome": "deferred"},
+                    {"stage": "screen", "cluster_id": 101, "name": "C v. D", "reason": "likely a family matter"},
+                    {"stage": "screen", "cluster_id": 102, "name": "E v. F", "reason": "criminal"}]
+            before = "\n".join(json.dumps(r) for r in recs) + "\n"
+            with open(update.REJECT_PATH, "w", encoding="utf-8") as f:
+                f.write(before)
+            rc = smell_check.main()
+            check("the report runs with no key and the in-run audit off", rc == 0)
+            check("no model was called", calls == [], repr(calls))
+            with open(update.REJECT_PATH, encoding="utf-8") as f:
+                check("the log is untouched", f.read() == before)
+            with open(smell_check.OUT, encoding="utf-8") as f:
+                body = f.read()
+            check("the unread escalation is reported with its queue line",
+                  "Unread escalations: 1" in body and "100 !  # smell: keep-shaped" in body)
+            check("and the hedged reason in its own section", "Hedged drop reasons: 1" in body)
+            os.remove(smell_check.OUT)
+            smell_check.DRY_RUN = True
+            smell_check.main()
+            check("DRY_RUN writes no report", not os.path.exists(smell_check.OUT))
     finally:
-        (update.REJECT_PATH, update.KEY, update.SMELL_MODEL, smell_check.CHUNK,
-         smell_check.OUT, smell_check.DRY_RUN, update.smell_reasons) = real
+        (update.REJECT_PATH, update.KEY, update.SMELL_MODEL, smell_check.OUT, smell_check.DRY_RUN,
+         update.anthropic_json, batch.run) = real
+    wf = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           ".github", "workflows", "smell.yml"), encoding="utf-8").read()
+    check("the workflow holds no Anthropic key and cannot reach the API",
+          "ANTHROPIC_API_KEY" not in wf and "api.anthropic.com" not in wf)
 
 
 def test_stage_config():
     """Screen drops were the blindest and the only unwatched gate: of 1,502 logged rejections the
-    1,163 screen drops had never had a reason checked, because this audit read "triage" alone on
+    1,163 screen drops had never had a reason checked, because the weekly job read "triage" alone on
     the premise that screen reasons are category labels and so safe by construction. Twelve
     "In re: A v. B" captions dropped on the prefix alone disproved it.
 
     Two things are pinned. The stage list must come from the CONFIG FILE, not a hardcoded default
-    or a GitHub Variable, with the env var demoted to a one-run override; and the audit must treat
+    or a GitHub Variable, with the env var demoted to a one-run override; and the in-run audit must treat
     a reason the case NAME contradicts as suspect, which is what actually catches these -- the
     reasons name a recognized disqualifier ("dependency or juvenile proceeding") and are only
     detectable as wrong against a caption naming State Farm as a party."""
     import importlib, siteconfig
-    check("screen is audited by default", "screen" in siteconfig.SMELL_STAGES)
-    check("triage is still audited", "triage" in siteconfig.SMELL_STAGES)
+    check("screen is linted by default", "screen" in siteconfig.SMELL_STAGES)
+    check("triage is still linted", "triage" in siteconfig.SMELL_STAGES)
     check("the default comes from the config file, not a literal in the script",
           'os.environ.get("SMELL_STAGES", "triage")' not in open(
               os.path.join(os.path.dirname(os.path.abspath(__file__)), "smell_check.py"), encoding="utf-8").read())
@@ -405,45 +405,6 @@ def test_model_resolution():
         importlib.reload(importlib.import_module("update"))
 
 
-def test_reclamation_exposure():
-    """The audit is the repo's most reclamation-exposed job, and both ways it could lose finished
-    work are pinned here.
-
-    On 2026-08-24 run 32738308741 was killed at 18.4 minutes -- inside both the 20-minute soft
-    budget and the 30-minute job timeout -- by hosted-runner reclamation. The old budget comment
-    claimed being under the watchdog meant "progress persists, never a kill", which is false:
-    reclamation is not a timeout and respects neither limit. It cost that run's model spend and a
-    week until the next Monday cron, though no data (select_records re-picks anything un-stamped).
-
-    1. BUDGET bounds the exposure. The probe read reclamation as a hazard that scales with
-       exposure rather than a duration cliff, so a shorter run is hit less often AND forfeits less
-       when it is hit. Pinned at most 900 so a revert to 1200 fails here.
-    2. The workflow must commit and file suspects on always(). smell_check rewrites the log after
-       every chunk so partial progress survives a crash -- but the default if: success() threw
-       that away, and a bare `if` expression carries an implicit success() too, which is why the
-       suspects step needed always() explicitly and not just its hashFiles guard. Neither rescues
-       a reclaimed runner (every remaining step is stamped `skipped`); that is what BUDGET is for.
-    """
-    import importlib
-    mod = importlib.import_module("smell_check")
-    check("run budget is bounded against reclamation exposure", mod.BUDGET <= 900,
-          "got %r" % mod.BUDGET)
-    check("budget is not back at the value that was killed", mod.BUDGET != 1200)
-    check("budget is still env-overridable for a watched drain",
-          'os.environ.get("SMELL_BUDGET_SEC"' in open(
-              os.path.join(os.path.dirname(os.path.abspath(__file__)), "smell_check.py"),
-              encoding="utf-8").read())
-
-    wf = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                           ".github", "workflows", "smell.yml"), encoding="utf-8").read()
-    commit = wf.split("- name: Commit annotated log")[1].split("- name:")[0]
-    check("the commit step runs on always(), so a failed audit keeps finished chunks",
-          "if: always()" in commit)
-    suspects = wf.split("- name: Surface suspect drops")[1].split("- name:")[0]
-    check("the suspects step defeats the implicit success() on its bare if",
-          "always()" in suspects)
-
-
 # The fifteen drop reasons issue #293 reported, verbatim, paired with whether the screen prompt's
 # own hedge rule condemns them. Every one was read through the full opinion on 2026-08-29 and every
 # one was a CORRECT drop -- which is exactly why the lint must stay an audit signal and never gate
@@ -520,7 +481,7 @@ def test_report_headlines_firm_not_provisional():
     try:
         with tempfile.TemporaryDirectory() as d:
             smell_check.OUT = os.path.join(d, "r.md")
-            smell_check.write_report([], 0, [], [firm] + prov)
+            smell_check.write_report([], [], [firm] + prov)
             out = open(smell_check.OUT, encoding="utf-8").read()
     finally:
         smell_check.OUT = saved
@@ -658,32 +619,32 @@ def test_hedge_report():
     old = smell_check.OUT
     hedged = [{"cluster_id": 7, "name": "G v. H", "court": "dcafl", "date": "2026-07-24",
                "reason": "likely a family matter", "hedge": ["likely"]}]
-    susp = [({"cluster_id": 9, "name": "I v. J", "court": "ctapp", "date": "2026-07-25",
-              "reason": "probate"}, "probate guessed")]
+    susp = [{"cluster_id": 9, "name": "I v. J", "court": "ctapp", "date": "2026-07-25",
+             "reason": "probate", "smell_note": "probate guessed"}]
     try:
         smell_check.OUT = os.path.join(d, "a.md")
-        smell_check.write_report([], 0, [])
+        smell_check.write_report([], [])
         check("neither section -> no file written", not os.path.exists(smell_check.OUT))
 
         smell_check.OUT = os.path.join(d, "b.md")
-        smell_check.write_report([], 0, hedged)
+        smell_check.write_report([], hedged)
         body = open(smell_check.OUT, encoding="utf-8").read()
         check("hedge-only run still reports", "Hedged drop reasons: 1" in body)
-        check("hedge-only run has no suspect header", "suspect drop(s)" not in body)
+        check("hedge-only run has no escalation header", "Unread escalations" not in body)
         check("hedge section carries no queue line", "!  #" not in body)
         check("hedge section says not a recall claim", "not recall claims" in body)
 
         smell_check.OUT = os.path.join(d, "c.md")
-        smell_check.write_report(susp, 5, hedged)
+        smell_check.write_report(susp, hedged)
         body = open(smell_check.OUT, encoding="utf-8").read()
         check("both sections present",
-              "suspect drop(s) of 5 audited" in body and "Hedged drop reasons: 1" in body)
-        check("suspect section still carries its queue line", "9 !  #" in body)
+              "Unread escalations: 1" in body and "Hedged drop reasons: 1" in body)
+        check("escalation section carries its queue line", "9 !  #" in body)
 
         smell_check.OUT = os.path.join(d, "d.md")
-        smell_check.write_report(susp, 5, [])
+        smell_check.write_report(susp, [])
         body = open(smell_check.OUT, encoding="utf-8").read()
-        check("suspects-only run unchanged", "Hedged drop reasons" not in body and "9 !  #" in body)
+        check("escalations-only run has no hedge section", "Hedged drop reasons" not in body and "9 !  #" in body)
     finally:
         smell_check.OUT = old
 
@@ -767,24 +728,6 @@ def test_audit_block():
         check("bad depth rejected", True)
 
 
-def test_audit_retires_from_queue():
-    """The whole durability claim: a drop read to the bottom stops being re-audited by every tool
-    that comes along. If this regresses, the 37 opinions already read get re-read forever."""
-    settled = {"stage": "screen", "cluster_id": 1, "name": "A v. B", "reason": "probate",
-               "audit": {"verdict": "confirmed", "depth": "full_opinion", "by": "x", "ts": "t"}}
-    shallow = {"stage": "screen", "cluster_id": 2, "name": "C v. D", "reason": "probate",
-               "audit": {"verdict": "confirmed", "depth": "reason_only", "by": "x", "ts": "t"}}
-    fresh = {"stage": "screen", "cluster_id": 3, "name": "E v. F", "reason": "probate"}
-    lines = [json.dumps(x) for x in (settled, shallow, fresh)]
-    picked, _ = smell_check.select_records(lines, stages=["screen"])
-    ids = [r["cluster_id"] for r in picked]
-    check("full_opinion audit retires the drop", 1 not in ids)
-    check("reason_only audit does not retire it", 2 in ids)
-    check("unaudited drop is still queued", 3 in ids)
-    picked_all, _ = smell_check.select_records(lines, stages=["screen"], all_flag=True)
-    check("SMELL_ALL still forces a re-read", len(picked_all) == 3)
-
-
 def test_quote_report_section():
     """Firm and provisional findings are different claims and the report must not blur them: a
     record logged before evidence capture cannot rule out that the marker was in the excerpt."""
@@ -798,7 +741,7 @@ def test_quote_report_section():
             "date": "2026-07-02", "reason": "Juvenile: 'In the Interest of'"}
     try:
         smell_check.OUT = os.path.join(d, "q.md")
-        smell_check.write_report([], 0, [], [firm, prov])
+        smell_check.write_report([], [], [firm, prov])
         body = open(smell_check.OUT, encoding="utf-8").read()
         # Headline is the FIRM count, not firm+provisional: see
         # test_report_headlines_firm_not_provisional for why summing them misreports a coverage
@@ -810,7 +753,7 @@ def test_quote_report_section():
         check("quote section says evidence does not exist", "which does not exist" in body)
         check("quote section carries no queue line", "!  #" not in body)
         smell_check.OUT = os.path.join(d, "n.md")
-        smell_check.write_report([], 0, [], [])
+        smell_check.write_report([], [], [])
         check("no findings at all -> still no file", not os.path.exists(smell_check.OUT))
     finally:
         smell_check.OUT = old
@@ -907,14 +850,12 @@ def main():
     test_chunking()
     print("no cross-run contamination:")
     test_no_cross_run_contamination()
-    print("retro record selection:")
-    test_retro_selection()
-    print("retro persistence:")
-    test_retro_persistence()
+    print("unread escalations:")
+    test_unread_escalations()
+    print("weekly report:")
+    test_weekly_report_is_free()
     test_stage_config()
     test_model_resolution()
-    print("reclamation exposure:")
-    test_reclamation_exposure()
     print("hedge lint:")
     test_hedge_lint()
     test_report_headlines_firm_not_provisional()
@@ -935,7 +876,6 @@ def main():
     test_category_is_recorded_not_enforced()
     print("audit provenance:")
     test_audit_block()
-    test_audit_retires_from_queue()
     if FAILS:
         print("\nFAILED: %s" % ", ".join(FAILS))
         return 1

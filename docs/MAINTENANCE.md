@@ -275,7 +275,7 @@ Automatic, on a schedule:
 | dep-review | every 6 hours | posts a one-time AI good-to-go/caution note (Fable, via the 50%-priced Batch API) on each major dependabot bump, scoped to how this repo uses the dep |
 | legislation | Sundays | the statute, regulation, court-rule and ethics watches; holds every card in one review PR (LEGISLATION.md) |
 | digest | Mondays | the weekly email digest, sent last in the cycle |
-| smell | Mondays | re-reads logged drop reasons and files suspect drops on a tracking issue (PIPELINE.md) |
+| smell | Mondays | a free report on logged drop reasons: escalations nobody read, and reasons that hedge or quote what is not there, posted to a tracking issue (PIPELINE.md) |
 | lighthouse | Mondays | performance scores of the deployed site |
 | links | Mondays, plus a daily re-check | link-rot crawl, gentle on CourtListener; a daily run re-checks only the suspects |
 | watchdog | when another workflow finishes | files an issue for a run that died without reporting itself |
@@ -347,10 +347,11 @@ It is never a repo Variable: the value that runs is the value in review.
   site is dormant" line on the run summary, so no failure is reported and the watchdog stays quiet.
   It is the whole job, not the script, on purpose: the steps after a script that merely exited would
   still stamp `scanned_at`, post "Recovered" on a tracking issue or commit run state. Gated this way:
-  opinions, maintain's maintenance job, smell, legislation, queue, golden-check, backfill,
-  treatment, diagnose, dep-review, and digest (nothing new is being added, so a digest could only
-  mislead). If the gate itself errors (a malformed `DORMANT`), the work is skipped and the run goes
-  red: it never fails open into a paid run.
+  opinions, maintain's maintenance job, legislation, queue, golden-check, backfill, treatment,
+  diagnose, dep-review, digest (nothing new is being added, so a digest could only
+  mislead) and smell (free, but the log does not grow, so it would repeat itself). If the gate itself
+  errors (a malformed `DORMANT`), the work is skipped and the run goes red: it never fails open into
+  a paid run.
 - **model-watch keeps its free half.** The Models API listing (a GET, no credit) runs daily and lists
   newer models and any pinned id the API no longer lists on the run summary; while dormant it never
   fails the run and posts nothing. The pin rewrite, the paid golden eval, the bump PR, the verdict
@@ -505,8 +506,8 @@ It is never a repo Variable: the value that runs is the value in review.
     so start by mid-February 2027 to clear the backlog before they arrive. The court-rules and
     ethics pages retry on their own.
 12. Expect the first runs to spend more than usual: model-watch's paid evals, the backfill, the
-    legislation catch-up, the Georgia backlog and the weekly drop-reason audit. The whole catch-up
-    after the 2026 pause was modeled at about $80 (docs/PIPELINE.md, "Cost"). Stage the runs with
+    legislation catch-up and the Georgia backlog. The whole catch-up after the 2026 pause was
+    modeled at about $80 (docs/PIPELINE.md, "Cost"). Stage the runs with
     `run_while_dormant` dispatches before clearing the switch if you want to watch each one, and
     read the Console Usage page after two weeks.
 

@@ -2060,7 +2060,7 @@ def smell_reasons(items, deadline=None):
     (OPINIONS_SMELL_BATCH, default on) -- with a per-chunk synchronous fallback, so a heavy-drop
     run cannot truncate the whole audit. A chunk that fails, and any verdict the model omits or
     garbles, contributes NOTHING to the result: fail-open here means the un-audited drop stays
-    UN-stamped and therefore visible to the weekly retro audit, never that a verdict is invented
+    UN-stamped rather than marked clean, never that a verdict is invented
     for it. Raises only ConfigError (a misconfigured model must surface to the caller)."""
     chunks = [items[i:i + SMELL_CHUNK] for i in range(0, len(items), SMELL_CHUNK)]
     datas = {}    # chunk index -> parsed verdicts object
@@ -2112,7 +2112,7 @@ def smell_select(drops, verdicts, cap=None):
     (default OPINIONS_SMELL_MAX_ESCALATIONS) so a noisy audit cannot multiply the Opus spend;
     annot = {index: {"verdict", "note"}} covering ONLY the drops that actually have a verdict
     (a model-judged one, or the empty-reason rule). A drop the model never judged gets NO
-    annotation: stamping it "ok" would hide it from the weekly retro audit behind a verdict
+    annotation: stamping it "ok" would record a clean read behind a verdict
     nobody produced."""
     cap = SMELL_MAX_ESCALATIONS if cap is None else cap
     annot, suspects = {}, []
@@ -2122,7 +2122,7 @@ def smell_select(drops, verdicts, cap=None):
         elif i in verdicts:
             annot[i] = verdicts[i]
         else:
-            continue   # un-audited: leave it un-stamped for the retro audit
+            continue   # un-audited: leave it un-stamped
         if annot[i]["verdict"] == "suspect":
             suspects.append(i)
     return suspects[:max(cap, 0)], annot
@@ -4692,8 +4692,8 @@ def main():
     # a ConfigError (a mistyped siteconfig.SMELL_MODEL) only skips the pass, loudly --
     # this is bonus recall, and a broken bonus pass must not cost the funnel a publish (the
     # fable_review_pass discipline, not the load-bearing-tier one). Second, a drop the model
-    # never actually judged is left UN-stamped, so the weekly retro audit (smell_check.py) still
-    # sees it; a verdict is recorded on the rejection log ("smell", "smell_note",
+    # never actually judged is left UN-stamped, so the log never calls an unread reason clean; a
+    # verdict is recorded on the rejection log ("smell", "smell_note",
     # "smell_outcome") only when one was actually produced.
     n_smell = n_smell_suspect = smell_recovered = 0
     smell_escalated = []            # escalated pending-shaped items; outcomes resolved post-draft
@@ -4710,8 +4710,8 @@ def main():
                 verdicts = smell_reasons(items, deadline=time.time() + SMELL_BATCH_SEC)
             except ConfigError as e:
                 print("  ! smell model misconfigured (%s); skipping the smell pass. Fix "
-                      "OPINIONS_SMELL_MODEL (or set it to 'off'); the un-stamped drops stay "
-                      "covered by the weekly retro audit meanwhile." % e)
+                      "OPINIONS_SMELL_MODEL (or set it to 'off'); the drops stand as "
+                      "triaged and stay un-stamped." % e)
             except Exception as e:
                 print("  . smell pass unavailable (%s); drops stand as triaged" % e)
         escalate, annot = smell_select([d["rej"] for d in smell_pending], verdicts)
@@ -4821,8 +4821,9 @@ def main():
     #                  "triage: ..." drop row is retired from the run accounting below.
     #   drop-stands -- the summarizer actually read it and declined; the drop is settled.
     #   deferred    -- the promised read never happened (the batch deferred, or the call failed).
-    #                  The drop is still final this run, but the weekly retro audit re-audits
-    #                  records marked deferred, so the second opinion is only postponed, not lost.
+    #                  The drop is still final this run, but the weekly report (smell_check.py) lists
+    #                  records marked deferred with a queue line, so the second opinion is only
+    #                  postponed, not lost.
     if smell_escalated:
         carded_cids = {int(e.get("cluster_id") or 0) for e in added}
         for it in smell_escalated:

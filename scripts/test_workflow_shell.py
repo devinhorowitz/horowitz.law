@@ -226,7 +226,7 @@ def test_no_model_pin_comes_from_a_repo_variable():
     actually runs in the GitHub UI, and duplicates the script's own default as a YAML literal
     that can drift from it. Worse, it always sets the env var, so any inheritance the script
     built is severed: update.py resolves SMELL_MODEL from AUDIT_MODEL from MODEL precisely so a
-    summarizer repin carries, and smell.yml and opinions.yml were overriding that with a literal.
+    summarizer repin carries, and two workflows were overriding that with a literal.
     Repinning the summarizer in the repo would have left the audit on the old model with the repo
     showing the new one.
 

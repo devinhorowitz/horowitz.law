@@ -89,8 +89,7 @@ merge had just deployed.
 **The fix is a one-token swap: `[skip ci]` → `[skip actions]`** on that commit alone. `[skip actions]`
 is a GitHub-only skip token, so Actions still skips (no CI burned on a timestamp) while Cloudflare,
 whose documented skip list is CI- and CF-Pages-based, builds. Only the scan-status commit changes;
-`record run state`, `keepalive` and `record drop-reason audit verdicts` write unpublished files and
-keep `[skip ci]`.
+`record run state` and `keepalive` write unpublished files and keep `[skip ci]`.
 
 **Verified, both halves.** The GitHub half: an empty commit carrying `[skip actions]` produced zero
 `ci.yml` and `ruff.yml` runs while the pushes on either side of it produced runs.

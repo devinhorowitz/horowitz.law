@@ -59,11 +59,12 @@ FREE_IMPORTERS = {
     "courts": "uses update.cl_get (CourtListener) only",
     "feed_check": "uses update.feed_get (the free CourtListener feeds) only",
     "review_apply": "uses update's paths and state constants only",
+    "smell_check": "uses update's reason lints and paths only",
     "model_watch": "the free Models API listing; its paid half (golden_check) is gated step by step",
 }
-# Gated although they never call Claude: while dormant there is nothing new to send, so a send could
-# only mislead.
-GATED_WITHOUT_CLAUDE = {"digest.yml"}
+# Gated although they never call Claude: while dormant there is nothing new to send, so a digest could
+# only mislead and the drop-reason report could only repeat itself.
+GATED_WITHOUT_CLAUDE = {"digest.yml", "smell.yml"}
 # The one workflow gated step by step instead of job by job (see its DORMANT MODE note).
 STEP_GATED = {"model-watch.yml": "watch"}
 
@@ -159,7 +160,7 @@ def test_every_claude_job_is_gated():
     print("every job that can call Claude is gated")
     paid = claude_scripts()
     check("the Claude-capable script set was derived (update, batch, the funnel, the watches)",
-          {"update", "batch", "maintain", "smell_check", "legislation", "golden_check",
+          {"update", "batch", "maintain", "legislation", "golden_check",
            "queue_cases", "backfill", "treatment", "diagnose", "dep_review"} <= paid, str(sorted(paid)))
     found, offenders = [], []
     for wf, doc in workflows():
@@ -189,7 +190,7 @@ def test_every_claude_job_is_gated():
                 "legislation.yml/legislation", "queue.yml/queue", "golden-check.yml/golden",
                 "backfill.yml/backfill", "treatment.yml/treatment", "diagnose.yml/diagnose",
                 "dep-review.yml/review", "model-watch.yml/watch", "digest.yml/digest"}
-    check("the scan found every known paid job (and digest)", expected <= set(found),
+    check("the scan found every known paid job (and digest and smell)", expected <= set(found),
           "missing: %s" % sorted(expected - set(found)))
     check("every one of them is gated, whole job, with RUN_WHILE_DORMANT wired", not offenders,
           " | ".join(offenders))
