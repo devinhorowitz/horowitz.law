@@ -218,9 +218,9 @@ const TOOLS = [
       "Given cases you are relying on -- CourtListener cluster ids and/or case names -- report "
       + "whether any carry an adverse-treatment flag in this feed. Use before filing, before "
       + "publishing, or when refreshing material that cites Georgia authority. "
-      + "IMPORTANT: 'not flagged' is NOT a clearance. This feed tracks only its own ~113 curated "
-      + "cards and its treatment sweep is incomplete, so an unflagged or unknown case has simply "
-      + "not been flagged HERE. Verify on a citator before relying on any answer.",
+      + "IMPORTANT: 'not flagged' is NOT a clearance. This feed tracks only its own curated "
+      + "cards (hlaw_feed_status gives the count) and its treatment sweep is incomplete, so an "
+      + "unflagged or unknown case has simply not been flagged HERE. Verify on a citator before relying on any answer.",
     inputSchema: {
       type: "object",
       properties: {

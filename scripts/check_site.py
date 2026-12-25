@@ -555,7 +555,7 @@ def check_scripts_dir(errors):
 
 def check_xml(errors):
     import xml.etree.ElementTree as ET
-    for f in ("opinions.xml", "sitemap.xml", "changes.xml"):
+    for f in ("opinions.xml", "sitemap.xml", "changes.xml", "legislation.xml", "regulations.xml"):
         path = os.path.join(WEB, f)
         if not os.path.exists(path):
             errors.append("%s: missing" % f)

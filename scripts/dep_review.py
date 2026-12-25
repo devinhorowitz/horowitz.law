@@ -75,8 +75,8 @@ DEP_USAGE = {
         "not caught by that fallback. Ignore changes to writing, encryption, forms, or the CLI."
     ),
     "pyyaml": (
-        "Used only as `yaml.safe_load(...)` to parse the repo's own workflow YAML in check_site.py "
-        "and a couple of tests. No custom loaders, no dumping. Small surface: only a change to "
+        "Used only as `yaml.safe_load(...)` to parse the repo's own workflow YAML in ci.yml's "
+        "validation step and a few tests. No custom loaders, no dumping. Small surface: only a change to "
         "`safe_load`'s signature or safe-parsing behavior matters."
     ),
 }
