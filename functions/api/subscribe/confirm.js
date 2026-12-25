@@ -25,6 +25,7 @@
 // Optional:
 //   RESEND_LEGISLATION_SEGMENT_ID  Segment for the Legislative & Regulatory Watch
 //   RESEND_LEGISLATION_TOPIC_ID    Topic scoping that email's unsubscribe
+//   RESEND_AREA_TOPICS  JSON map of practice-area code -> Topic id; unset, area choices use the main Topic
 //   SITE_URL           site origin, only used for links on the result page
 
 const RESEND = "https://api.resend.com";
@@ -304,7 +305,7 @@ export async function onRequestPost(context) {
 
   try {
     await subscribeConfirmed(env, email, areas);
-  } catch (e) {
+  } catch {
     return html(
       "Something went wrong",
       `<h1>Something went wrong</h1><p class="muted">We could not confirm your subscription just now. Please <a href="/subscribe">try again</a>.</p>`,

@@ -180,7 +180,7 @@ export async function onRequestPost(context) {
 
   // Optional edge rate limit (defense in depth). Enforced only if the SUBSCRIBE_RATELIMIT
   // binding is configured in wrangler.toml; skipped entirely otherwise, so it never blocks a
-  // correct deploy. The WAF rate-limiting rule is the primary limiter (see deploy notes).
+  // correct deploy. The WAF rate-limiting rule is the primary limiter (see wrangler.toml).
   if (env.SUBSCRIBE_RATELIMIT && typeof env.SUBSCRIBE_RATELIMIT.limit === "function") {
     const ipKey = request.headers.get("CF-Connecting-IP") || "anon";
     try {
@@ -242,7 +242,7 @@ export async function onRequestPost(context) {
   // Second rate-limit dimension, keyed on the DESTINATION email (the IP-keyed limit above does not
   // stop a rotating IP pool from bombing one victim address with confirmation emails). Same binding,
   // a different key. Only reached AFTER Turnstile passes, so only a human-verified request can spend
-  // a given address's budget. Inert unless SUBSCRIBE_RATELIMIT is configured -- see the deploy notes:
+  // a given address's budget. Inert unless SUBSCRIBE_RATELIMIT is configured -- see wrangler.toml:
   // an always-on limiter (this binding or a WAF rule) is required, since Turnstile alone does not
   // bound how many emails a solved-challenge farm can send.
   if (env.SUBSCRIBE_RATELIMIT && typeof env.SUBSCRIBE_RATELIMIT.limit === "function") {
@@ -269,7 +269,7 @@ export async function onRequestPost(context) {
       ok: true,
       message: "Almost there. Check your inbox for a confirmation link to finish subscribing.",
     });
-  } catch (e) {
+  } catch {
     // 500, not 502: Cloudflare intercepts a 502 from a Function and serves its own error page;
     // 500 passes through, so the browser receives this JSON and the form shows a real message.
     return json(

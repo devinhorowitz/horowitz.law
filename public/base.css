@@ -6,8 +6,9 @@
    UI matches the theme, and modern text-wrapping defaults.
 
    Page-specific :root color tokens stay inline per page, because
-   they intentionally differ (e.g. --fg is slightly dimmer on the
-   colophon and 404 than on the landing and resume).
+   they intentionally differ (e.g. --measure is 820px on the landing
+   page and 760px on the feed, and only some pages set
+   --toggle-border).
    ============================================================= */
 
 /* ---- Self-hosted JetBrains Mono (weights used: 400/500/600/700) ---- */
@@ -122,33 +123,33 @@ p {
    driven by per-page opacity tokens, and the footer-link hover. ---- */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    opacity: var(--grain-opacity);
-    pointer-events: none;
-    z-index: 1;
-    mix-blend-mode: overlay;
-  }
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: var(--grain-opacity);
+  pointer-events: none;
+  z-index: 1;
+  mix-blend-mode: overlay;
+}
 body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background: repeating-linear-gradient(
-      0deg,
-      rgba(255, 158, 94, var(--scanline-opacity)) 0px,
-      rgba(255, 158, 94, var(--scanline-opacity)) 1px,
-      transparent 1px,
-      transparent 3px
-    );
-    pointer-events: none;
-    z-index: 2;
-  }
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 158, 94, var(--scanline-opacity)) 0px,
+    rgba(255, 158, 94, var(--scanline-opacity)) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  pointer-events: none;
+  z-index: 2;
+}
 footer a:hover {
-    color: var(--accent);
-    border-bottom-color: var(--accent);
-  }
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
 
 /* ---- Honor system signals beyond motion. Reduced data and reduced
    transparency both mean "send/show me less," and a request for more contrast
@@ -165,8 +166,8 @@ footer a:hover {
 }
 
 /* ---------------------------------------------------------------
-   Opinion treatment flags. Set by the daily escalation and the
-   weekend sweep; rendered by card_html wherever a card appears.
+   Opinion treatment flags. Set by the funnel's escalation and
+   the reverse sweep; rendered by card_html wherever a card appears.
    Caution amber, negative/superseded red; the warning hue is only
    the left rule, so body text stays legible in both themes.
    --------------------------------------------------------------- */

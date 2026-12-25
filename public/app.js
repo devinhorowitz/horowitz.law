@@ -93,7 +93,7 @@
   })();
 
   // -----------------------------------------------------------
-  // Theme toggle (both pages)
+  // Theme toggle (every page)
   // -----------------------------------------------------------
   const toggle = document.getElementById('themeToggle');
   const root = document.documentElement;

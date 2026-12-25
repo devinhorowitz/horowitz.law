@@ -40,7 +40,7 @@
 
 <!-- pre-paint theme + .js marker: set data-theme before paint to avoid a saved-vs-OS flash (mirrors app.js), and tag <html> with .js so JS-gated styling fails open when scripts are blocked; CSP hash-pinned -->
 <script>(function(){try{var t=localStorage.getItem('horowitz-theme')||((window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark');document.documentElement.setAttribute('data-theme',t);}catch(e){}document.documentElement.className+=' js';})();</script>
-<link rel="stylesheet" href="/a/base.47cf79ff75.css">
+<link rel="stylesheet" href="/a/base.3b97b63812.css">
 
 <style>
   :root {
@@ -185,27 +185,6 @@
 
   section p:last-child {
     margin-bottom: 0;
-  }
-
-  .terminal-line {
-    margin: 16px 0;
-    color: var(--fg-muted);
-    font-size: 13px;
-  }
-  .terminal-line::before {
-    content: '$ ';
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .terminal-line a {
-    color: var(--fg);
-    text-decoration: none;
-    border-bottom: 1px dotted var(--fg-muted);
-    transition: color 0.2s, border-color 0.2s;
-  }
-  .terminal-line a:hover {
-    color: var(--accent);
-    border-bottom-color: var(--accent);
   }
 
   em {
@@ -391,7 +370,7 @@
 
 </div>
 
-<script src="/a/app.d5bc2e1d4f.js" defer></script>
+<script src="/a/app.26465e2d8b.js" defer></script>
 
 </body>
 </html>

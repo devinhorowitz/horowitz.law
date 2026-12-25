@@ -80,7 +80,7 @@
 <!-- Shared foundation: @font-face, color-scheme, text-wrap, reset, overlays -->
 <!-- pre-paint theme + .js marker: set data-theme before paint to avoid a saved-vs-OS flash (mirrors app.js), and tag <html> with .js so JS-gated styling fails open when scripts are blocked; CSP hash-pinned -->
 <script>(function(){try{var t=localStorage.getItem('horowitz-theme')||((window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark');document.documentElement.setAttribute('data-theme',t);}catch(e){}document.documentElement.className+=' js';})();</script>
-<link rel="stylesheet" href="/a/base.47cf79ff75.css">
+<link rel="stylesheet" href="/a/base.3b97b63812.css">
 
 <style>
   :root {
@@ -168,17 +168,13 @@
   .intro a:hover { color: var(--accent); border-bottom-color: var(--accent); }
   .intro strong { color: var(--fg); font-weight: 600; }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-  .filters.search { margin-bottom: 12px; }
   .filters-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--fg-muted); margin-right: 4px; }
   .searchbox { font: inherit; font-size: 13px; padding: 6px 11px; min-width: 240px; max-width: 380px; flex: 1 1 240px; color: inherit; background: transparent; border: 1px solid var(--fg-muted); border-radius: 6px; }
   .searchbox:focus { outline: none; border-color: var(--accent); }
   .searchbox::placeholder { color: var(--fg-muted); opacity: 0.85; }
   .searchcount { font-size: 11px; color: var(--fg-muted); letter-spacing: 0.04em; }
-  .empty { color: var(--fg-muted); font-size: 14px; margin-top: 18px; }
 
-  /* filters */
-  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-  .filters-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--fg-muted); margin-right: 4px; }
+  /* filter chips */
   .chip {
     background: transparent; border: 1px solid var(--border); color: var(--fg-muted);
     font: inherit; font-size: 11px; letter-spacing: 0.04em; text-transform: lowercase;
@@ -220,7 +216,7 @@
   .op-editorlabel { color: var(--accent); font-weight: 600; }
   .op-editorlabel::after { content: ' \2014'; }
 
-  .empty { color: var(--fg-muted); font-size: 13px; padding: 22px 0; }
+  .empty { color: var(--fg-muted); font-size: 13px; margin-top: 18px; padding: 22px 0; }
 
   /* footer + repo (match site chrome) */
   footer { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 11px; color: var(--fg-muted); flex-wrap: wrap; gap: 12px; }
@@ -267,16 +263,16 @@
   <main id="main-content">
     <h1 class="page-title">Archive</h1>
     <div class="subtitle">// Georgia Appellate Watch, the full record by year</div>
-    <div class="feeds" aria-label="Ways to follow">
+    <div class="feeds" role="group" aria-label="Ways to follow">
       <span class="feeds-label">rss</span>
       <a class="feed-btn" href="/opinions.xml">opinions</a>
       <a class="feed-btn" href="/changes.xml">changes</a>
-          <a class="feed-btn" href="/follow">email &middot; mcp</a>
+      <a class="feed-btn" href="/follow">email &middot; mcp</a>
     </div>
 
     <p class="intro">The complete <a href="/opinions">Georgia Appellate Watch</a> record, organized by the year each opinion was decided. The recent feed shows the last two years; everything older lives here. Each entry is an <strong>AI-drafted synopsis</strong> of the actual opinion, and the linked opinion is the authority, so verify before relying.</p>
-    <p class="intro" style="font-size:13px; color:var(--fg-muted); margin-top:-8px;">When a published case is later treated adversely, the card is flagged and the flag is logged in the <a href="/changes">changes ledger</a> (<a href="/changes.xml">RSS</a>). Coverage <a href="/stats">stats</a>, too.</p>
-    <p class="intro" style="font-size:13px; color:var(--fg-muted); margin-top:-8px;">← <a href="/opinions">Back to the recent feed</a></p>
+    <p class="intro" style="margin-top:-8px;">When a published case is later treated adversely, the card is flagged and the flag is logged in the <a href="/changes">changes ledger</a> (<a href="/changes.xml">RSS</a>). Coverage <a href="/stats">stats</a>, too.</p>
+    <p class="intro" style="margin-top:-8px;">← <a href="/opinions">Back to the recent feed</a></p>
 
     <div class="filters search" role="search">
       <span class="filters-label">find</span>
@@ -2856,7 +2852,7 @@
   </div>
 
 </div>
-<script src="/a/app.d5bc2e1d4f.js" defer></script>
-<script src="/a/opinions.44dbb10511.js" defer></script>
+<script src="/a/app.26465e2d8b.js" defer></script>
+<script src="/a/opinions.b4e60abed0.js" defer></script>
 </body>
 </html>

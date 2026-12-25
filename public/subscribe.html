@@ -6,9 +6,10 @@
    source: github.com/devinhorowitz/horowitz.law              
                                                                
    Subscribe form for the Georgia Appellate Watch weekly digest.
-   Posts to the /api/subscribe Cloudflare Pages Function, which adds
-   the address to the Resend audience. Theme + shared behavior in
-   /app.js; foundation in /base.css.
+   Posts to the /api/subscribe Cloudflare Pages Function, which emails
+   a signed confirmation link; the contact is created in Resend only
+   once that link is confirmed. Theme + shared behavior in /app.js;
+   foundation in /base.css.
                                                                
 -->
 <html lang="en">
@@ -59,7 +60,7 @@
 <link rel="preload" href="/fonts/jetbrains-mono-500.subset.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/jetbrains-mono-600.subset.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/jetbrains-mono-700.subset.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/a/base.47cf79ff75.css">
+<link rel="stylesheet" href="/a/base.3b97b63812.css">
 
 <style>
   :root {
@@ -140,7 +141,7 @@
 
   footer { margin-top: 64px; padding-top: 22px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--fg-muted); }
   footer a { color: var(--fg-muted); text-decoration: none; border-bottom: 1px dotted transparent; transition: color .2s, border-color .2s; }
-  footer a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+  /* footer a:hover comes from base.css */
 </style>
 
 <!-- Cloudflare Turnstile: bot challenge for the subscribe form (server-verified in /api/subscribe) -->
@@ -182,10 +183,10 @@
       <label class="area"><input type="checkbox" name="area" value="procedure"> procedure</label>
       <label class="area"><input type="checkbox" name="area" value="damages"> damages</label>
       <!-- areachoices:end -->
-      <!-- Legislative & Regulatory Watch is a SEPARATE weekly email (its own Resend Topic +
-           unsubscribe), not an opinion practice area. It rides the same `area` field so the existing
-           confirm.js -> RESEND_AREA_TOPICS mapping carries it with no backend change; map the
-           "legislation" token to its Topic there to activate delivery. Outside the areachoices
+      <!-- Legislative & Regulatory Watch is a SEPARATE weekly email (its own Resend Segment, Topic
+           and unsubscribe), not an opinion practice area. It rides the same `area` field; confirm.js
+           handles the "legislation" token on its own (RESEND_LEGISLATION_SEGMENT_ID and
+           RESEND_LEGISLATION_TOPIC_ID), not through RESEND_AREA_TOPICS. Outside the areachoices
            markers so render.py never overwrites it. -->
       <label class="area" style="border-top:1px solid var(--border);margin-top:8px;padding-top:10px;"><input type="checkbox" name="area" value="legislation"> legislation &amp; regulations <span class="area-hint">— new Georgia laws &amp; FMCSA rules, as a separate weekly email</span></label>
       </fieldset>
@@ -216,7 +217,7 @@
 
 </div>
 
-<script src="/a/app.d5bc2e1d4f.js" defer></script>
+<script src="/a/app.26465e2d8b.js" defer></script>
   <script src="/a/subscribe.10402ba6e0.js" defer></script>
 </body>
 </html>

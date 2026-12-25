@@ -40,7 +40,7 @@ const DEFAULT_LIMIT = 25;
 
 // ---------------------------------------------------------------------------- feed access
 
-async function readJson(origin, path, request) {
+async function readJson(origin, path) {
   const url = new URL(path, origin).toString();
   const r = await fetch(url, { headers: { accept: "application/json" }, cf: { cacheTtl: 60 } });
   if (!r.ok) throw new Error(`${path} returned ${r.status}`);
@@ -347,19 +347,19 @@ function runFeedStatus(feed, health) {
 }
 
 async function callTool(name, args, ctx) {
-  const { origin, request, now, staleHours } = ctx;
+  const { origin, now, staleHours } = ctx;
   let feed = { cards: [], watches: [], counts: {} };
   let status = null;
   let loadError = null;
   try {
-    feed = await readJson(origin, "/api/feed.json", request);
+    feed = await readJson(origin, "/api/feed.json");
   } catch (e) {
     loadError = e.message;
   }
   try {
-    status = await readJson(origin, "/status.json", request);
-  } catch (e) {
-    status = null;
+    status = await readJson(origin, "/status.json");
+  } catch {
+    // status stays null, which feedHealth reads as a stale scan
   }
   const health = feedHealth(status, feed, now, staleHours);
   if (loadError) {
@@ -458,7 +458,7 @@ export async function onRequestPost({ request, env }) {
   const staleHours = Number(env && env.MCP_STALE_HOURS) > 0
     ? Number(env.MCP_STALE_HOURS) : DEFAULT_STALE_HOURS;
   const origin = (env && env.SITE_URL) || new URL(request.url).origin;
-  const ctx = { origin, request, now: Date.now(), staleHours };
+  const ctx = { origin, now: Date.now(), staleHours };
 
   let body;
   try {

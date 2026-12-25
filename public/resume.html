@@ -72,7 +72,6 @@
 }
 </script>
 
-<!-- Shared foundation: @font-face, color-scheme, text-wrap -->
 <!-- Font preloads. resume.html renders all four weights (400 body, 500 name,
      600/700 section headers), so each is preloaded to fetch in parallel rather
      than chaining behind base.css, whose @font-face is their only other
@@ -85,7 +84,7 @@
 <!-- Shared foundation: @font-face, color-scheme, text-wrap -->
 <!-- pre-paint theme + .js marker: set data-theme before paint to avoid a saved-vs-OS flash (mirrors app.js), and tag <html> with .js so JS-gated styling fails open when scripts are blocked; CSP hash-pinned -->
 <script>(function(){try{var t=localStorage.getItem('horowitz-theme')||((window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark');document.documentElement.setAttribute('data-theme',t);}catch(e){}document.documentElement.className+=' js';})();</script>
-<link rel="stylesheet" href="/a/base.47cf79ff75.css">
+<link rel="stylesheet" href="/a/base.3b97b63812.css">
 
 <style>
   :root {
@@ -388,12 +387,6 @@
     font-weight: 700;
   }
 
-  .entry-detail {
-    font-size: 13px;
-    color: var(--fg-muted);
-    line-height: 1.65;
-  }
-
   /* bar admissions paragraph */
   .admissions-body {
     font-size: 13.5px;
@@ -525,9 +518,6 @@
       color: #000000 !important;
     }
 
-    /* remove decorative background effects */
-    body::before, body::after { display: none !important; }
-
     /* hide screen-only controls and navigation */
     .topbar,
     .theme-toggle,
@@ -555,10 +545,6 @@
     .cv-tagline {
       font-size: 10pt;
       margin: 0 0 3pt 0;
-    }
-    .cv-meta {
-      font-size: 9.5pt;
-      margin: 0;
     }
 
     /* main container: remove screen-specific padding */
@@ -588,7 +574,6 @@
     .section-header,
     .prompt-char,
     .cv-tagline,
-    .cv-meta,
     code, pre {
       font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace !important;
     }
@@ -891,6 +876,6 @@
     </div>
 
   </div>
-  <script src="/a/app.d5bc2e1d4f.js" defer></script>
+  <script src="/a/app.26465e2d8b.js" defer></script>
 </body>
 </html>

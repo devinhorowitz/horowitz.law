@@ -1,10 +1,8 @@
 # horowitz.law — _headers (Cloudflare Pages)
 #
-# RECONSTRUCTED 2026-06-10 from the live response headers. Diff against
-# the existing file before adopting; the one functional change is that
-# exactly ONE rule now matches font paths, which removes the duplicated
-# Cache-Control value currently emitted on /fonts/* (two of the old
-# rules both matched — e.g. /fonts/* and /*.woff2 — keep one).
+# Response headers for the deployed site. Exactly one rule may set
+# Cache-Control for any path: Pages joins the values of every rule that
+# matches, so two rules send it twice (check_site.py enforces this for /a/*).
 
 /*
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
