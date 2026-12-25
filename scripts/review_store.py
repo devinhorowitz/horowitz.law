@@ -4,7 +4,8 @@
 The daily funnel splits its output into two lanes:
 
   * AUTO   -- additive, unflagged cards that touch no existing card. Written to
-              opinions.json and rendered, then auto-merged (CI-gated) with no human.
+              opinions.json and rendered, then committed straight to main
+              (scripts/publish.py) with no human.
   * REVIEW -- anything that overrules or modifies an already-published card, a new
               card that CAUSES such a change (held together with it), or a new card a
               guard flagged (fidelity / completeness / low confidence). NOT written to
@@ -143,8 +144,8 @@ def read_staged(root=None):
 
 def staged_cluster_ids(root=None):
     """The candidate cluster ids currently staged: every held card's cluster and every
-    treatment's citing cluster. This is what the funnel skips so it does not re-summarize a
-    case whose review PR is still open."""
+    treatment's citing cluster. The funnel's own skip list is the pending ledger (load_pending);
+    only the tests call this."""
     cards, treatments = read_staged(root)
     ids = {int(c["cluster_id"]) for c in cards if c.get("cluster_id") is not None}
     for t in treatments:

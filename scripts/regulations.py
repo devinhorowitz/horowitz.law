@@ -50,7 +50,8 @@ Environment:
                            bounds the in-run wait (default 1800), further capped by the workflow
                            step's budget; an unfinished batch is carried to the next run
                            (scripts/watchbatch.py).
-  REGULATION_DEBUG        if 1, log each step
+  REGULATION_PAGES_MAX     safety cap on result pages fetched per query (default 10)
+  REGULATION_DEBUG         if 1, log each step
 """
 import os
 import re

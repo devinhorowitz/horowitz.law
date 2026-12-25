@@ -90,9 +90,9 @@ def watch_entry(item, kind):
 
 def area_counts(entries):
     """Cards per practice area. Published so a caller can see the DENOMINATOR before relying on a
-    thin one: `negsec` and `badfaith` hold 4 cards each, and a tool that answers a negligent-security
-    question from 4 cards without saying so is misleading in the same way a confident drop reason
-    was. The MCP returns this with every search."""
+    thin one: `negsec` and `badfaith` hold only a handful each, and a tool that answers a
+    negligent-security question from a handful without saying so is misleading in the same way a
+    confident drop reason was. The MCP returns this with every search."""
     counts = {}
     for e in entries:
         for a in e.get("areas") or []:

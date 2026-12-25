@@ -65,8 +65,12 @@ Env:
                            citers); a capped card is not marked full and resumes next run
   TREATMENT_PAGE_LOG_EVERY print a progress line every Nth citation page (default 10)
   TREATMENT_BUDGET_SEC     wall-clock cap; also how long one run will wait across rate
-                           windows to drain a backlog (default 900; the workflow raises it for the weekly sweep)
+                           windows to drain a backlog (default 900; the workflow sets 480)
+  TREATMENT_BATCH          classify each card's citers as one 50%-priced batch (default on; 0 = sync)
+  TREATMENT_BATCH_SEC      wait budget for one card's batch (default 600; the workflow sets 180)
   TREATMENT_MAXCHARS       citing-opinion characters sent to the classifier (default 9000)
+  TREATMENT_WIDE_MAXCHARS  characters sent when the cited case cannot be located in the citing
+                           opinion (default 3 x TREATMENT_MAXCHARS)
   TREATMENT_PDF_MIN_CHARS  min extracted PDF chars to use before REST fallback (default 500)
   TREATMENT_BREAKER        stop after this many consecutive model-call failures (default 4)
   TREATMENT_PENDING_TRIES  give up on an individually-failing citer after this many runs (default 4)
@@ -104,10 +108,11 @@ PAGES         = int(os.environ.get("TREATMENT_PAGES", "2"))
 # A card with no completed full pass walks its whole citation history (max_pages=None,
 # itself bounded by FIRST_PAGES). That is correct -- a partial first pass would mark the
 # card swept while an older overruling went unexamined -- but it is by far the most
-# expensive work here, and the never-swept cards are ordered first. They accumulate: a run that exhausts PER_RUN or the
-# REST budget before reaching them leaves them for next week, so the pile grows while the
-# per-run cost of clearing it grows with it. By 2026-08-01 nine cards were waiting, some
-# from 06-24, and successful-run durations had climbed 1:00 -> 2:02 across five weeks.
+# expensive work here, and the never-swept cards are ordered first. They accumulate: a run
+# that exhausts PER_RUN or the REST budget before reaching them leaves them for the next one,
+# so the pile grows while the per-run cost of clearing it grows with it. By 2026-08-01 nine
+# cards were waiting, some from 06-24, and successful-run durations had climbed 1:00 -> 2:02
+# across five weeks.
 #
 # Capping them per run drains the backlog over several weeks at a bounded cost each time,
 # instead of one run attempting every full crawl at once. Cards past the cap are simply not
@@ -149,7 +154,7 @@ PENDING_TRIES = int(os.environ.get("TREATMENT_PENDING_TRIES", "4"))  # give up o
 # not the citer's fault and can take weeks to land, so a run-count limit would give up within a day.
 # Past this many weeks since it was first skipped, it is given up into the CHECK MANUALLY list.
 TEXT_WAIT_WEEKS = int(os.environ.get("TREATMENT_TEXT_WAIT_WEEKS", "8"))
-# Route each card's citer classifications through the 50%-priced Batch API. ON by default: the weekly
+# Route each card's citer classifications through the 50%-priced Batch API. ON by default: the
 # sweep is latency-tolerant (a held card is not urgent), so half price is a clear win. A card's
 # qualifying citers are collected (text fetched, gates + caps applied) and classified as ONE job, then
 # the verdicts are processed exactly as the synchronous path does. Set TREATMENT_BATCH=0 for the
@@ -238,8 +243,9 @@ def citing_results(opinion_id, since, deadline, max_pages=None):
     """In-scope opinions citing opinion_id, filed on/after `since`, newest first.
 
     Uses the search `cites:(id)` query with every scope court in a single space-separated court=
-    value (see citing_url; repeated court= params keep only the last). Returns (results, exhausted): `exhausted` is True only when the search reached the end
-    (no further page) within the effective cap. `max_pages=None` means "full history" -- a first
+    value (see citing_url; repeated court= params keep only the last). Returns (results, exhausted):
+    `exhausted` is True only when the search reached the end (no further page) within the effective
+    cap. `max_pages=None` means "full history" -- a first
     sweep must see every citer, not just the newest page, or a card with more citers than one page is
     marked fully-swept while its older citers (possibly an overruling) are never examined -- but it
     resolves to FIRST_PAGES, not to no limit. Incremental runs pass max_pages=PAGES to stay cheap in
@@ -589,8 +595,8 @@ def main():
         first_time = not full_done
 
         # Bounded backlog drain: only FIRST_PER_RUN never-swept cards take a full-history
-        # crawl per run (and each is capped at FIRST_PAGES deep). Skipped ones are left untouched -- not marked, not
-        # partially swept -- so they sort first again next run and lose nothing.
+        # crawl per run (and each is capped at FIRST_PAGES deep). Skipped ones are left untouched
+        # -- not marked, not partially swept -- so they sort first again next run and lose nothing.
         if first_time:
             if not first_time_allowed(first_done):
                 deferred_first += 1
@@ -615,7 +621,7 @@ def main():
                     state[key] = {"oid": oid, "seen": sorted(seen), "full": full_done, "pending": pending_in}   # cache id immediately
                     changed = True
             if not oid:
-                state[key] = {"oid": None, "seen": sorted(seen), "full": full_done, "pending": pending_in}      # do not refetch weekly
+                state[key] = {"oid": None, "seen": sorted(seen), "full": full_done, "pending": pending_in}      # do not refetch every run
                 changed = True
                 continue
             since = sweep_since(card, full_done)

@@ -42,11 +42,12 @@ effort siteconfig.MODEL_EFFORT names for each tier, so the candidate and the inc
 same level rather than at their own API defaults (which differ across generations). Before
 anything is bumped, every pin and candidate is checked against the Models API's own
 capabilities.effort, at the level of every role its tier serves (the funnel tiers, the guards and
-audits, and the watches, TIER_ROLES), since a bump moves all of them: if the documented rule (update.EFFORT_DOCUMENTED) covers a model and disagrees
-with what the API says it accepts, the run stops as a broken run (exit 3) instead of evaluating an
-unfair or 400-bound comparison. A model the docs do not cover (a newer generation) is sent effort
-only when the API's capabilities.effort confirms it; when the API reports nothing either, it is
-sent none and the run logs a warning that its comparison may be unmatched.
+audits, and the watches, TIER_ROLES), since a bump moves all of them: if the documented rule
+(update.EFFORT_DOCUMENTED) covers a model and disagrees with what the API says it accepts, the run
+stops as a broken run (exit 3) instead of evaluating an unfair or 400-bound comparison. A model the
+docs do not cover (a newer generation) is sent effort only when the API's capabilities.effort
+confirms it; when the API reports nothing either, it is sent none and the run logs a warning that
+its comparison may be unmatched.
 
 REMEMBERED VERDICTS AND THE TRACKING ISSUE. The golden check runs with --memo, so an unchanged
 candidate is judged once, not daily (golden_check.py, THE MEMO). The verdict -- pass or
@@ -95,7 +96,7 @@ TIER_PINS = {
 # as a ``${{ vars.X || 'claude-...' }}`` fallback. Those 25 restatements were removed on
 # 2026-08-18: a UI Variable could silently outrank the repo, and the duplicated literal
 # severed inheritances the scripts had built (SMELL_MODEL from AUDIT_MODEL from MODEL).
-# The pins now live only in the two source files below, so this list matches them --
+# The pins now live only in the source files below, so this list matches them --
 # and, since nothing here edits .github/workflows any more, MODEL_WATCH_TOKEN no longer
 # needs `workflow` scope.
 #

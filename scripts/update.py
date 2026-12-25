@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Georgia Appellate Watch updater (staged funnel).
 
-Daily pipeline, standard library only. Four model tiers, cheapest first, so the
+Runs every four hours (opinions.yml). Four model tiers, cheapest first, so the
 expensive model only ever touches confirmed keepers:
 
   Tier 1  SCREEN   (Haiku)  reads the case name and opening excerpt only and drops
@@ -29,7 +29,8 @@ opinions.html/opinions.xml are re-rendered for a straight-to-main publish; guard
 keepers and treatment changes are staged under review/ for a bundled review PR
 (scripts/pr_body_review.md). scripts/pr_body.md holds the combined run / DRY_RUN log.
 
-Run from the repo root: `python scripts/update.py`. No third-party packages.
+Run from the repo root: `python scripts/update.py`. Standard library plus pypdf (requirements.txt),
+imported only when a PDF is read; without it, opinion text falls back to the REST API.
 
 Environment:
   ANTHROPIC_API_KEY        required
@@ -43,7 +44,8 @@ Environment:
   OPINIONS_CROSSCHECK_MODEL  fidelity check on each drafted card (default = the triage model). "" disables it.
   OPINIONS_COMPLETENESS_MODEL  completeness check on each drafted card (default = the triage model). "" disables it.
   OPINIONS_AUDIT_MODEL     confirms a flagged adverse-treatment event (default = the summarizer model, OPINIONS_MODEL).
-  OPINIONS_COURTS          CourtListener court ids (default "ga,gactapp,ca11,scotus")
+  OPINIONS_COURTS          CourtListener court ids (default: every court in jurisdictions.py --
+                           ga,gactapp,ca11,scotus,fla,fladistctapp,ala,alacivapp)
   OPINIONS_JURISDICTION    active jurisdiction key from jurisdictions.py (default "ga")
   OPINIONS_LOOKBACK        fallback look-back window in days when state is empty (default 21)
   OPINIONS_MAX             max opinions evaluated per run (code default 25; the daily workflow raises it to 80 for heavy filing days)
@@ -117,9 +119,9 @@ REJECT_PATH = os.path.join(REPO, "opinions_rejections.jsonl")  # append-only log
 SA_MANIFEST_PATH = os.path.join(REPO, "skill-authorities.json")   # skill-authority manifest (alert-out join key; absent = watch inactive)
 SA_STATE_PATH    = os.path.join(REPO, "skill_alert_state.json")   # per-authority adverse-treatment record (state; rides the PR / straight to main like opinions_state.json)
 REJECT_CAP  = int(os.environ.get("OPINIONS_REJECT_CAP", "5000"))  # keep only the most recent N rejection records so the committed log stays bounded
-LOG_CAP     = int(os.environ.get("OPINIONS_LOG_CAP", "3650"))  # keep only the most recent N per-run log lines (~a decade at 1/day) so the committed log stays bounded, same discipline as REJECT_CAP
+LOG_CAP     = int(os.environ.get("OPINIONS_LOG_CAP", "3650"))  # keep only the most recent N per-run log lines (~20 months at the funnel's 6 runs a day) so the committed log stays bounded, same discipline as REJECT_CAP
 PR_PATH    = os.path.join(REPO, "scripts", "pr_body.md")            # combined run body (DRY_RUN log)
-AUTO_PR_PATH   = os.path.join(REPO, "scripts", "pr_body_auto.md")   # auto-lane PR body (additive, auto-merged)
+AUTO_PR_PATH   = os.path.join(REPO, "scripts", "pr_body_auto.md")   # auto-lane summary; no workflow reads it
 REVIEW_PR_PATH = os.path.join(REPO, "scripts", "pr_body_review.md") # review-lane PR body (held cases, per-case /veto)
 
 KEY          = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -1667,7 +1669,7 @@ def rss_mb():
     number behind, so "was it memory?" has had no evidence either way.
 
     It lives here rather than in treatment.py because the daily pipeline is now the better
-    witness: it runs four times a day instead of weekly, and its last failure named the phase
+    witness: it runs six times a day instead of weekly, and its last failure named the phase
     it died in. Whatever answers this will come from the funnel, not the sweep.
 
     Returns None rather than raising: a diagnostic must never be the thing that breaks the run
@@ -1736,8 +1738,8 @@ def anthropic_json(body, label="call"):
     #     SYSTEM (summarize)   opus-5     ~3360   well ABOVE its 512 floor
     #     AUDIT_SYSTEM         opus-5      ~515   above
     #     TRIAGE_SYSTEM        sonnet-5   ~2180   ABOVE 1024 -- see the correction below
-    #     CROSSCHECK/COMPLETE  sonnet-5 ~450/570  under
-    #     SCREEN/PRETRIAGE     haiku-4-5 ~758/514 well under 4096
+    #     CROSSCHECK/COMPLETE  sonnet-5 ~710/570  under
+    #     SCREEN/PRETRIAGE     haiku-4-5 ~1570/660 under 4096
     #
     # The TRIAGE_SYSTEM figure is a CORRECTION. This table previously read "~950, just
     # under 1024", which is what it would measure if the constant were only its own
@@ -2034,7 +2036,7 @@ def smell_request(items):
                                                + "\n".join(lines)}]})
 
 
-SMELL_CHUNK = 40   # reasons per request; keeps each verdict list well inside the 2000-token budget
+SMELL_CHUNK = 40   # reasons per request; keeps each verdict list well inside SMELL_TOKENS
 
 
 def smell_chunk_key(k, chunk):
@@ -2223,8 +2225,8 @@ CROSSCHECK_SYSTEM = (
     #     Cook is particularly applicable to this case" and cites S25G0389. The Oct. 2025 Cook opinion
     #     obviously cannot mention a panel that had not yet sat.
     #   Giles v. Greenhouse Apartments  the SB 68 / O.C.G.A. 51-3-50..57 era note -- TRUE, and this
-    #     repo's own doctrine (see the TORT_REFORM guidance below). The Richardson v. Thunder card
-    #     carries the same proposition, sourced there to a court that actually said it.
+    #     repo's own doctrine (see the tort_reform guidance in SYSTEM above). The Richardson v. Thunder
+    #     card carries the same proposition, sourced there to a court that actually said it.
     #   Monsanto v. Durnell  the Georgia/Eleventh Circuit impact note -- the inference was sound (the
     #     Court does cite Carson v. Monsanto, 92 F.4th 980 (CA11 2024)), though the wording limited a
     #     nationwide holding to one circuit and has been reworded. Only the wording was wrong.
@@ -2511,8 +2513,8 @@ def completeness_check(name, text, entry):
 #     requests as one 50%-priced job and interpret each result the same way. ---
 def _guard_spec(kind):
     """(model, system, clear-verdict word, fold template, bare-flag reason, clear reason)
-    for a guard kind. Reads the model/system globals live so a repo-Variable override or a
-    test reassignment takes effect."""
+    for a guard kind. Reads the model/system globals live so a test reassignment
+    takes effect."""
     if kind == "fidelity":
         return (CROSSCHECK_MODEL, CROSSCHECK_SYSTEM, "match",
                 'drafted text at issue: "%s"', "the drafted summary misstates the holding",
@@ -3706,7 +3708,7 @@ def route_and_publish(added, treat_events, clean_entries, flagged, crosschecks, 
     # a veto lets a later run rediscover and redraft it; the pending ledger suppresses it meanwhile. A
     # treatment citer, by contrast, IS marked seen: "redraft" is meaningless for a treatment finding,
     # and leaving it un-seen made a vetoed treatment loop forever (re-discovered, re-escalated, re-held
-    # every run). Marking it seen ends that loop; the weekly reverse sweep (treatment.py, its own state)
+    # every run). Marking it seen ends that loop; the reverse sweep (treatment.py, its own state)
     # remains the thorough backstop that re-checks the citation graph if the finding was in fact real.
     seen_all = (seen | evaluated | have | {int(e["cluster_id"]) for e, _ in auto_cards}) - held_card_cids
     state["seen_clusters"] = sorted(seen_all)[-SEEN_CAP:]
@@ -4022,7 +4024,7 @@ def main():
     # Pre-treatment snapshot for the AUTO lane. The forward-escalation path below mutates
     # existing cards in place (treatment_core.flag_caution). Those changes modify an
     # already-published card, so they belong to the REVIEW lane; the auto lane writes from
-    # this pristine copy so a held treatment change is never baked into an auto-merged page.
+    # this pristine copy so a held treatment change is never baked into an auto-published page.
     clean_entries = copy.deepcopy(entries)
     # Feed index for the triage adverse-treatment check: id and name of each live
     # card (superseded ones excluded). Small next to an opinion; grows slowly.
@@ -4107,7 +4109,7 @@ def main():
     ga_retry, ga_not_ga = [], set()     # abandoned GA clusters re-admitted this run; redraft ids known not GA
     ga_retry_tried = set()              # ...of those, the ones actually attempted (answered by a lookup, or carried)
     ga_absent_once = {}                 # redraft id -> date the GA feed first answered it with nothing
-    ga_stall = {}                       # {"mark", "runs"}: consecutive runs the mark held with backlog left
+    ga_stall = {}                       # {"mark", "runs", "blocker"}: consecutive runs the mark held with backlog left
     ga_state_keys = ("ga_high_water", "ga_backlog_tries", "ga_abandoned", "ga_redraft_not_ga",
                      "ga_redraft_absent_once", "ga_mark_stall")
     ga_state_before = json.dumps({k: state.get(k) for k in ga_state_keys}, sort_keys=True)
@@ -4684,7 +4686,7 @@ def main():
     # "!" force flag buys -- a full read by the tier-3 summarizer, which may card or decline -- in
     # THIS run: they join the summarize batch below (or run synchronously when OPINIONS_BATCH is
     # off). Fail-open, in BOTH senses. First, nothing here aborts the run or changes a drop: even
-    # a ConfigError (a mistyped OPINIONS_SMELL_MODEL Variable) only skips the pass, loudly --
+    # a ConfigError (a mistyped siteconfig.SMELL_MODEL) only skips the pass, loudly --
     # this is bonus recall, and a broken bonus pass must not cost the funnel a publish (the
     # fable_review_pass discipline, not the load-bearing-tier one). Second, a drop the model
     # never actually judged is left UN-stamped, so the weekly retro audit (smell_check.py) still

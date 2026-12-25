@@ -5,9 +5,9 @@ Standard library plus the local `git` binary; no network. Each test builds a rea
 repository in a temp dir to stand in for origin, so these exercise git's actual
 fast-forward and rebase behavior rather than a mock of it.
 
-Why this file exists: push_main.sh is 32 lines that push to main from four workflows in
+Why this file exists: push_main.sh is what pushes to main for several workflows in
 independent concurrency groups (the 4-hourly funnel, review-apply on a PR merge, the daily
-keepalive, the golden-set build). GitHub does not serialize across concurrency groups, so
+keepalive, the golden-set build, and others). GitHub does not serialize across concurrency groups, so
 two of them landing in the same window is routine, and with a plain `git push` the loser's
 committed work is silently dropped. That is the failure this script prevents and the
 property these tests pin. Two write-to-main incidents in this project came from untested

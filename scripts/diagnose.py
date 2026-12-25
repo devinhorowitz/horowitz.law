@@ -24,7 +24,8 @@ Design, matching the rest of the pipeline:
 Usage (the diagnose workflow sets these from the issue event):
   ISSUE_TITLE, ISSUE_BODY   the opened issue
   DIAGNOSE_MODEL            model id (default claude-fable-5)
-  DIAGNOSE_OUT             output markdown path (default scripts/diagnosis.md); written only when
+  DIAGNOSE_BATCH_SEC        wall-clock budget to wait on the batch (default 480)
+  DIAGNOSE_OUT              output markdown path (default scripts/diagnosis.md); written only when
                            a diagnosis was produced, so the workflow posts iff the file is non-empty
 Run directly: `ISSUE_TITLE=... ISSUE_BODY=... python scripts/diagnose.py`.
 """
@@ -66,7 +67,7 @@ PROBLEM_SIGNALS = (
     "traceback", "timeout", "timed out", "unable", "cannot", "could not", "missing",
     "not running", "no candidates", "truncat", "denied", "429", "5xx",
 )
-RUNBOOK_MAX = 14000   # chars of runbook context; the whole file today, capped so a future edit cannot blow the prompt
+RUNBOOK_MAX = 14000   # chars of runbook context, from the top; the file is longer (about 57,000), so the rest is cut
 
 
 def _worth_diagnosing(title, body):

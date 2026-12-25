@@ -14,7 +14,7 @@ across runs, the same regenerate-with-preservation idea render.py uses for its
 markers.
 
 Usage:
-  python skill_authorities.py [--skills DIR] [--out FILE] [--prev FILE]
+  python scripts/skill_authorities.py [--skills DIR] [--out FILE] [--prev FILE]
     --skills  skill-tree root (default: env QPWB_SKILLS or /mnt/skills/user)
     --out     output manifest (default: skill-authorities.json)
     --prev    manifest to inherit curated edits from (default: --out if present)

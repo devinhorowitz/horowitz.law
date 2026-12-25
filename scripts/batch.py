@@ -24,11 +24,12 @@ needs:
   * async    -- `submit()` returns the id now, `status()`/`collect()` finish it on
     a subsequent run once it has ended; `cancel()` stops one.
 
-Pure standard library and no project imports (a safe leaf like cl_rate), so any
-script can depend on it without a cycle. Auth mirrors update.anthropic_json:
-ANTHROPIC_API_KEY plus anthropic-version, and a retry on 429/5xx. Batches is GA,
-so no beta header. Every network call funnels through the single `_send` seam,
-which the tests stub, so the submit/poll/collect logic runs with no network.
+Pure standard library at import time (dormant and update are imported lazily, inside
+the functions that use them), so any script can depend on it without a cycle. Auth
+mirrors update.anthropic_json: ANTHROPIC_API_KEY plus anthropic-version, and a retry on
+429/5xx. Batches is GA, so no beta header. Every network call funnels through the
+single `_send` seam, which the tests stub, so the submit/poll/collect logic runs with
+no network.
 """
 import json
 import os

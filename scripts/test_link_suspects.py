@@ -4,8 +4,8 @@
 The whole point of this module is to NOT file an issue on a first failure, so the tests
 that matter are the ones proving silence is temporary: a suspect that recovers is dropped,
 a suspect younger than 24h is left alone, and a suspect that fails twice 24h apart is
-reported. The clock and the URL checker are both injected, so a 24-hour rule is tested in
-milliseconds and no request is made.
+reported. The clock and the re-check results are both passed in, so a 24-hour rule is tested
+in milliseconds and no request is made.
 
 Run directly: `python scripts/test_link_suspects.py`.
 """

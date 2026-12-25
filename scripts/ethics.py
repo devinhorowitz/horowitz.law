@@ -45,6 +45,7 @@ Environment:
   ETHICS_MODEL        extraction model (default claude-opus-5)
   ETHICS_BATCH        batch the extraction via the 50%-priced Batches API (default on);
                       ETHICS_BATCH_SEC bounds the in-run wait (default 1800)
+  ETHICS_MAX_TOKENS   extraction output cap (default 8000)
   ETHICS_DEBUG        if 1, log each step
 """
 import os
@@ -65,11 +66,9 @@ LOG_PATH   = os.path.join(REPO, "ethics_log.jsonl")
 
 MAX_TEXT = 60000
 
-# Only the pending-opinions page has been OBSERVED to exist (it appeared in search results while
-# tracing FAO 24-1). The index page is the obvious parent of that path but was never fetched from
-# here, because this sandbox blocks egress to gabar.org. Both are configurable and each page fails
-# open independently, so a wrong URL costs a logged note and nothing else -- but the first real run
-# is where the index URL gets confirmed. Do not read its presence here as verification.
+# Both pages have been read and extracted by real runs (ethics_state.json records a page's hash only
+# after a successful extraction). Both are configurable and each page fails open independently, so a
+# URL that moves costs a logged note and nothing else.
 _DEFAULT_SOURCES = [
     ("Pending with the Supreme Court",
      "https://www.gabar.org/general-counsel/advisory-opinions/"

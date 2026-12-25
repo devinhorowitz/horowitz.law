@@ -5,8 +5,8 @@ The daily funnel now audits each run's triage-drop reasons in-line (update.py ti
 escalates suspects to the summarizer in the same run. This script covers everything that pass
 cannot reach: the backlog of drops logged BEFORE the in-run audit existed, and any run where the
 in-run pass was skipped or failed (it is fail-open by design). It re-reads opinions_rejections.jsonl,
-sends the un-audited triage-stage reasons to the smell model in chunks (Message Batches API at 50%
-when OPINIONS_SMELL_BATCH is on, via update.smell_reasons), and:
+sends the un-audited reasons of the audited stages (siteconfig.SMELL_STAGES) to the smell model in
+chunks (Message Batches API at 50% when OPINIONS_SMELL_BATCH is on, via update.smell_reasons), and:
 
   - annotates each audited record in place ("smell", "smell_note"; suspects additionally get
     "smell_outcome": "review") and rewrites the log atomically -- the workflow commits it as

@@ -4,7 +4,7 @@ every push and locally any time:
 
   python scripts/check_site.py          # verify; exit nonzero on any failure
   python scripts/check_site.py --fix    # rewrite hashed asset copies + references, sync sw.js, verify
-  python scripts/check_site.py --links  # network: external links on the hand pages (scheduled, not per-push)
+  python scripts/check_site.py --links  # network: external links on the hand pages (run by hand)
 
 What it guards, and why each exists:
 
@@ -70,14 +70,19 @@ What it guards, and why each exists:
      JSON and every icon they reference exists on disk, so a renamed icon fails here
      rather than silently breaking install in production.
 
-  5. External link rot (--links only, off by default). The hand-authored pages
-     link out to the firm, the bar, the courts, the schools, and LinkedIn, and
-     those URLs drift as institutions reorganize. With --links the external
-     links on index.html and resume.html are fetched; any returning 404 or 410
-     is rot (exit 3, details in scripts/link_rot.md for the issue body), a host
-     only unreachable is transient (exit 4), and a bot-block or other status is
-     treated as alive. Scoped to those two pages, so the generated permalinks
-     and their CourtListener links are never hit and the API budget is untouched.
+  4c. Lists that must agree across files: each render-committing workflow's add-paths against
+     render.OUTPUT_PATHS, wrangler.toml [vars] against siteconfig, and .python-version against
+     ruff.toml's target-version.
+
+  5. External link rot (--links only, off by default; run by hand -- links.yml does the
+     scheduled crawl). The hand-authored pages link out to the firm, the bar, the
+     courts, the schools, and LinkedIn, and those URLs drift as institutions
+     reorganize. With --links the external links on index.html and resume.html are
+     fetched; any returning 404 or 410 is rot (exit 3, details in
+     scripts/link_rot.md), a host only unreachable is transient (exit 4), and a
+     bot-block or other status is treated as alive. Scoped to those two pages, so
+     the generated permalinks and their CourtListener links are never hit and the
+     API budget is untouched.
 
 Checks are independent: all of them run and every failure is reported before the
 nonzero exit, so one push surfaces the full list.
@@ -631,9 +636,8 @@ def _link_status(url):
 def check_links():
     """Verify external links on the hand-authored pages still resolve. Returns 0
     (all resolve), 3 (a link is dead, 404/410), or 4 (only unreachable, no
-    confirmed rot). Writes scripts/link_rot.md on a dead link for the maintenance
-    workflow to file as an issue. Scoped to index.html and resume.html, so the
-    generated permalinks and their CourtListener links are never touched."""
+    confirmed rot). Writes scripts/link_rot.md on a dead link. Scoped to index.html and
+    resume.html, so the generated permalinks and their CourtListener links are never touched."""
     urls = _external_links()
     dead, unreachable, ok = [], [], 0
     for u in urls:

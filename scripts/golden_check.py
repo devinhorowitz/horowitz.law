@@ -484,8 +484,9 @@ def _emit(key, value):
 
 def run_memoized(mode, run, path=None, canary_days=None, doc=None):
     """Run `run` (check or summarize_check) unless the memo already holds this exact verdict.
-    Returns the exit code either way, and writes key_<mode>=<key> and memo_<mode>=hit|miss to
-    $GITHUB_OUTPUT so the workflow can tell a fresh verdict from a remembered one and name it.
+    Returns the exit code either way, and writes key_<mode>=<key> and memo_<mode>=
+    hit|miss|inconclusive to $GITHUB_OUTPUT so the workflow can tell a fresh verdict from a
+    remembered one and name it.
 
     path and doc pick the memo file and its _doc line (default: model-watch's MEMO_STATE_PATH).
     canary_days is None for model-watch, which reuses any remembered verdict, pass or regression,

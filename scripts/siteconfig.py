@@ -48,8 +48,6 @@ LINKEDIN_URL     = "https://www.linkedin.com/in/devinhorowitz/"
 
 _DASH = "\u2014"  # em dash used as the title separator, kept to match existing copy
 
-# Keys the page data-cfg hooks resolve against. Composed strings interpolate the
-# fields above so a single ROLE/ROLE_LINE edit ripples through all of them.
 # The curated core named in every Georgia Appellate Watch description: the Georgia appellate
 # courts plus the federal courts that reach a Georgia civil practice. Defined once so the meta
 # descriptions, the RSS feed, and the email preheader cannot drift apart again. Supplementary
@@ -57,6 +55,8 @@ _DASH = "\u2014"  # em dash used as the title separator, kept to match existing 
 # colophon and the page subtitle, not a promise in the feed descriptions.
 COVERAGE = "Georgia appellate, Eleventh Circuit, and U.S. Supreme Court"
 
+# Keys the page data-cfg hooks resolve against. Composed strings interpolate the
+# fields above so a single ROLE/ROLE_LINE edit ripples through all of them.
 IDENTITY = {
     "name":           NAME,
     "role":           ROLE,
@@ -135,9 +135,9 @@ RESEND_TOPIC_ID   = "52b81509-0230-4d3d-b5ff-393409df3b2c"   # send scope + per-
 #
 # The Topic mirrors the opinions Topic above (default subscription opt_out). Note what gates
 # the send: the broadcast is addressed to the SEGMENT, so only contacts in that Segment get
-# the email; the Topic scopes the per-topic unsubscribe link. The Segment starts empty and
-# fills from the /subscribe flow, which still needs the opt-in mapping (see RESEND_AREA_TOPICS
-# below) before the "legislation & regulations" checkbox puts anyone in it.
+# the email; the Topic scopes the per-topic unsubscribe link. The Segment fills from the
+# /subscribe flow: its "legislation & regulations" checkbox is handled by confirm.js directly
+# (it adds the contact to this Segment), not through RESEND_AREA_TOPICS below.
 LEGISLATION_DIGEST = True    # this email is supposed to send; empty ids below are a fault, not a setting
 RESEND_LEGISLATION_SEGMENT_ID = "96550305-4a0b-4b3b-8a3d-0ed29b0dbabf"   # Segment "Legislative & Regulatory Watch"
 RESEND_LEGISLATION_TOPIC_ID   = "1144774b-0574-4e25-9160-4fe148e18c5c"   # Topic, same name: send scope + unsubscribe

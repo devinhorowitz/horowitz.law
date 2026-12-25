@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Hermetic unit test for the AI issue-diagnosis helper (scripts/diagnose.py), no network.
 
-Stubs update.anthropic_json, so it makes no Anthropic call. Pins the parts that keep the diagnostic
-safe and quiet: it fires only on real problem reports (not routine notifications), it grounds the
-prompt in the runbook and issue, it renders a verdict to markdown, and -- the load-bearing property
--- any failure or empty answer leaves NO comment file so the workflow posts nothing.
+Stubs diagnose._call_model and batch.run, so it makes no Anthropic call. Pins the parts that keep
+the diagnostic safe and quiet: it fires only on real problem reports (not routine notifications), it
+grounds the prompt in the runbook and issue, it renders a verdict to markdown, and -- the
+load-bearing property -- any failure or empty answer leaves NO comment file so the workflow posts
+nothing.
 
 Run directly: `python scripts/test_diagnose.py`.
 """

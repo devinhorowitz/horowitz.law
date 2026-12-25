@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Self-tests for scripts/update.py. Standard library only; no network and no API key.
 
-Currently covers crosscheck()'s two false-flag guardrails, added after the 2026-06-28
+Covers the guards, the docket and party-token dedup, the batched drafting, triage and guard phases,
+the batch carry-over, the since floor and the scan-status output. It began with crosscheck()'s two
+false-flag guardrails, added after the 2026-06-28
 maintenance run failed on a cross-check flag whose premise the model invented (the
 Barnor-Cooper card, cluster 10862301): a "temporary substitute car because of mechanical
 issues" rationale the card never stated. The fixture below mirrors that card's shape so the
 regression is pinned without depending on the live opinions.json.
 
 It stubs update.anthropic_json, so it makes no Anthropic and no CourtListener calls. CI runs
-it in the smoke job; run it directly to check a change to crosscheck:
+it in the smoke job; run it directly to check a change:
 
   python scripts/test_update.py        # prints each case; exits nonzero on any failure
 """

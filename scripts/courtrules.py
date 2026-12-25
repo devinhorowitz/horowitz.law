@@ -9,7 +9,7 @@ about May 1, and -- absent contrary action by Congress -- they take effect the f
 **December 1**. So the cadence is annual and the key event is a set of amendments becoming
 effective each December, published by the Administrative Office of the U.S. Courts at uscourts.gov.
 
-This is deliberately the lightest-touch of the three watches, for two honest reasons: the source is
+This is deliberately the lightest-touch of the watches, for two honest reasons: the source is
 a web page, not an API, and the volume is a handful of rules a year. So the design trades cleverness
 for resilience:
 
@@ -37,6 +37,7 @@ Environment:
   COURTRULES_BATCH         batch the Opus page-extraction pass via the 50%-priced Message Batches API
                            (default on; set 0 for the synchronous rollback). COURTRULES_BATCH_SEC
                            bounds the in-run wait (default 1800).
+  COURTRULES_MAX_TOKENS    extraction output cap (default 8000)
   COURTRULES_DEBUG         if 1, log each step
 """
 import os

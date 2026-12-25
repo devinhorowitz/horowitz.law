@@ -7,6 +7,8 @@ whose id is absent from COURT_MAP (add a court, forget the map) is silently drop
 opinion has been screened, triaged, and summarized by Opus -- landing in the run log's "other"
 bucket with no alert. The set relationship below is the assumption that keeps that from happening;
 holding it in a test makes the coupling explicit instead of implicit.
+
+Run directly: `python scripts/test_jurisdictions.py`.
 """
 import os
 import sys

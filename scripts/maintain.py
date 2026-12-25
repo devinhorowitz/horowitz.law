@@ -2,7 +2,8 @@
 """Budget-gated maintenance for the opinions pipeline.
 
 Runs on a daily schedule and spends only idle CourtListener capacity on quality and
-self-healing work. Ingestion always wins. Two pieces:
+self-healing work. Ingestion always wins. Two pieces, plus a CourtListener-free scan of
+every card for missing or malformed fields (completeness()):
 
   1. The golden regression check (CourtListener-free): re-runs the real screen and
      triage tiers against cached opinion text and reports any keeper that would now be
@@ -49,7 +50,8 @@ import golden_check    # the regression guard; reused so it tests what the funne
 import siteconfig      # repo-owned config: the senior-review switch lives there, not in the Actions UI
 import fable_review    # senior review of a flagged PUBLISHED card (advisory; never suppresses a flag)
 
-# Knobs, all repo-variable overridable; the defaults are conservative.
+# Knobs, each overridable by its env var; the defaults are conservative. maintain.yml passes RESERVE,
+# SLICE and BATCH_SEC through from repo Variables; the switches live in siteconfig.py.
 RESERVE   = int(os.environ.get("OPINIONS_MAINT_RESERVE", "50"))     # trailing-24h funnel cl_calls at or above which the CL re-validation is skipped
 SLICE     = int(os.environ.get("OPINIONS_MAINT_SLICE", "3"))        # published cards to re-validate per run
 # Printed on the way out when this run found something SUBSTANTIVE -- a golden regression, a

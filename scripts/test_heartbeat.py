@@ -38,10 +38,12 @@ import siteconfig  # noqa: E402
 siteconfig.DORMANT = ""
 
 FAILS = []
+CHECKS = [0]
 NOW = datetime.datetime(2026, 7, 11, 12, 0, 0, tzinfo=datetime.timezone.utc)
 
 
 def check(name, cond, detail=""):
+    CHECKS[0] += 1
     print(("  ok   " if cond else "  FAIL ") + name + (("  -- " + detail) if (detail and not cond) else ""))
     if not cond:
         FAILS.append(name)
@@ -315,7 +317,7 @@ def main():
     if FAILS:
         print("\nFAILED: %s" % ", ".join(FAILS))
         return 1
-    print("\nALL TESTS PASSED (49 checks)")
+    print("\nALL TESTS PASSED (%d checks)" % CHECKS[0])
     return 0
 
 

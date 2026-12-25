@@ -5,7 +5,7 @@ No network, no API key. Covers:
   * hold_reasons: a clean additive card auto-publishes ([]), while a guard flag, a low-
     confidence flag, an unavailable guard, or an overruling cluster holds it.
   * the staging store: stage/read round-trip, the pending ledger, the redraft log, and the
-    staged-cluster-id set the funnel skips.
+    staged-cluster-id set.
   * review_apply.apply_merged: surviving cards are appended (idempotent), surviving treatment
     changes are applied to the live card, accepted clusters join seen, and a case that was
     pending but is no longer staged (vetoed) is redraft-logged and left UN-seen.
@@ -27,11 +27,13 @@ import update         # noqa: E402
 import render         # noqa: E402
 
 FAILS = []
+CHECKS = [0]
 COURT = next(iter(render.COURT_LABELS))     # a court key the PR-body renderer knows
 AREA = next(iter(render.AREA_LABELS))       # a practice-area key the renderer knows
 
 
 def check(name, cond, detail=""):
+    CHECKS[0] += 1
     print(("  ok   " if cond else "  FAIL ") + name + (("  -- " + detail) if (detail and not cond) else ""))
     if not cond:
         FAILS.append(name)
@@ -438,7 +440,7 @@ def main():
     if FAILS:
         print("\nFAILED: %s" % ", ".join(FAILS))
         return 1
-    print("\nALL TESTS PASSED (83 checks)")
+    print("\nALL TESTS PASSED (%d checks)" % CHECKS[0])
     return 0
 
 

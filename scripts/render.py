@@ -71,11 +71,6 @@ LEG_XML_PATH  = os.path.join(WEB, "legislation.xml")
 # Federal regulatory watch (FMCSA rulemaking; see scripts/regulations.py). Regulation cards render
 # in their own section of the SAME /legislation page (statutes + regulations are the two halves of
 # "law that moved" for this practice); regulations.json is the source, regulations.xml the feed.
-# Machine-readable change feed for the MCP server (functions/mcp/index.js). Same content as the
-# XML feeds and the email digest, addressed to a model: a routine polls it with its own watermark
-# and digests the delta. Built by scripts/mcp_feed.py; see that module for why each card carries a
-# single `changed` timestamp and why health lives in status.json rather than here.
-MCP_FEED_PATH = os.path.join(WEB, "api", "feed.json")
 REG_JSON_PATH = os.path.join(REPO, "regulations.json")
 REG_XML_PATH  = os.path.join(WEB, "regulations.xml")
 # Court-rules watch (FRCP/FRE amendments; see scripts/courtrules.py). A third section of the
@@ -85,6 +80,11 @@ CR_JSON_PATH  = os.path.join(REPO, "courtrules.json")
 # the /legislation page, page-only. These are not on CourtListener and the opinions funnel
 # excludes bar matters at all three gates, so this section is the only surface they have.
 ETH_JSON_PATH = os.path.join(REPO, "ethics.json")
+# Machine-readable change feed for the MCP server (functions/mcp/index.js). Same content as the
+# XML feeds and the email digest, addressed to a model: a routine polls it with its own watermark
+# and digests the delta. Built by scripts/mcp_feed.py; see that module for why each card carries a
+# single `changed` timestamp and why health lives in status.json rather than here.
+MCP_FEED_PATH = os.path.join(WEB, "api", "feed.json")
 # Pages outside the marker-injection set whose footer year would otherwise rot on
 # Jan 1 (the injected pages are stamped in _inject). render() re-stamps these in
 # place, writing only when the year actually changed, so it is a no-op all year;
@@ -250,10 +250,11 @@ def _asof():
     """The reference 'today' for render's time-dependent output: the WINDOW_YEARS feed cutoff, the
     footer copyright year, and the security.txt Expires renewal. Real today by default;
     OPINIONS_RENDER_ASOF=YYYY-MM-DD overrides it. That override lets the CI render-idempotency check
-    render AS OF the last funnel render (public/status.json `scanned_at`) and compare byte-for-byte
-    to the committed pages -- so the check no longer goes spuriously red when the live clock has
-    drifted past a card's 2-year edge (or the Jan-1 footer year) before the funnel/render-sync has
-    reconciled. Inert in normal operation: the funnel and render-sync leave it unset (real today)."""
+    render AS OF the date the committed pages were rendered (their own last commit; ci.yml says why
+    neither status.json timestamp will do) and compare byte-for-byte to the committed pages -- so
+    the check no longer goes spuriously red when the live clock has drifted past a card's 2-year
+    edge (or the Jan-1 footer year) before the funnel/render-sync has reconciled. Inert in normal
+    operation: the funnel and render-sync leave it unset (real today)."""
     v = os.environ.get("OPINIONS_RENDER_ASOF", "").strip()
     if v:
         try:
@@ -933,8 +934,8 @@ def jurisdiction_choices():
     Florida and Alabama are supplementary overlay), then they appear on the next
     render with every covered state checked. Gated on the registry on purpose: the
     commit that promotes a state to full coverage is the one that must also teach
-    the subscribe wire and the digest about states (see ROADMAP.md Phase 5), so
-    the form can never offer a choice the backend does not yet honor."""
+    the subscribe wire and the digest about states (see docs/ROADMAP.md, "The
+    expensive one, last"), so the form can never offer a choice the backend does not yet honor."""
     full = [(k, l) for k, l in jurisdictions.ALL_JURISDICTIONS
             if jurisdictions.jurisdiction_mode(k) == "full"]
     if len(full) < 2:
@@ -1285,7 +1286,7 @@ def render_legislation():
                          if isinstance(c, dict) and c.get("bill_id") is not None])
     if os.path.exists(LEG_HTML_PATH):
         body = "\n\n".join(legislation_card_html(c) for c in cards) if cards else _LEG_EMPTY
-        _inject(LEG_HTML_PATH, "legislation", body)  # the page is stamped once, after both sections
+        _inject(LEG_HTML_PATH, "legislation", body)  # the page is stamped once, after all four sections
 
     # lastBuildDate is optional in RSS 2.0. Derive it from the newest card's date; when there are no
     # cards (or none carries a valid date) OMIT it rather than fall back to a render-time clock, which
@@ -1576,8 +1577,9 @@ def render_ethics():
 def _legislation_has_cards():
     """True if any of the four /legislation subsections (statutes, regulations, court rules, ethics
     opinions) holds a card. Drives the page's noindex meta and its sitemap presence: while all four
-    are empty the page is a stub, so it is held out of the index and the sitemap, then re-enters automatically on the
-    next render once real content lands. Data-driven, so no manual toggle to remember to flip."""
+    are empty the page is a stub, so it is held out of the index and the sitemap, then re-enters
+    automatically on the next render once real content lands. Data-driven, so no manual toggle to
+    remember to flip."""
     return bool([c for c in load_legislation() if isinstance(c, dict) and c.get("bill_id") is not None]
                 or [c for c in load_regulations() if isinstance(c, dict) and c.get("document_number")]
                 or [c for c in load_courtrules() if isinstance(c, dict) and c.get("id")]
@@ -1586,7 +1588,8 @@ def _legislation_has_cards():
 
 def render_legislation_page():
     """Render the four sections of the /legislation page (statutes + federal regulations + court
-    rules + Formal Advisory Opinions) and the two feeds, then stamp the page once (hashed asset URLs + footer year + identity hooks).
+    rules + Formal Advisory Opinions) and the two feeds, then stamp the page once (hashed asset URLs
+    + footer year + identity hooks).
     Deterministic; the CI idempotency gate covers legislation.html, legislation.xml, regulations.xml."""
     render_legislation()
     render_regulations()
@@ -2131,8 +2134,9 @@ def render(entries=None):
     _write_mcp_feed()
 
     # The Legislative & Regulatory Watch page + feeds: sibling projections from legislation.json
-    # (statutes) and regulations.json (FMCSA rulemaking), two sections of the same /legislation
-    # page. Independent of the opinion entries above; the page is stamped once inside.
+    # (statutes), regulations.json (FMCSA rulemaking), courtrules.json and ethics.json, four sections
+    # of the same /legislation page. Independent of the opinion entries above; the page is stamped
+    # once inside.
     render_legislation_page()
 
     # The treatment ledger, its feed, the stats page, and the permalinks: all

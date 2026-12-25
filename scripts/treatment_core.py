@@ -3,7 +3,7 @@
 
 Two paths detect when a later in-scope opinion treats a carded case adversely:
 the daily forward escalation (update.py, where the Sonnet triage already reads the
-full text and an Opus audit confirms) and the weekend reverse sweep (treatment.py,
+full text and an Opus audit confirms) and the reverse sweep (treatment.py,
 which walks each card's citation graph). They record a finding the same way,
 through this module, so a card carries one consistent shape no matter which path
 flagged it. Pure standard library, so it imports neither caller and creates no

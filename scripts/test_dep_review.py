@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Hermetic unit test for the dependency-bump reviewer (scripts/dep_review.py), no network.
 
-Stubs update.anthropic_json. Pins the safety-critical behavior: it reviews ONLY major bumps (minor/
-patch and unparseable titles are skipped), it grounds the prompt in the repo's usage note plus the
-changelog, and -- the load-bearing property -- any failure, non-major, or empty verdict leaves NO
-comment file so the workflow posts nothing.
+Stubs dep_review._call_model and batch.run. Pins the safety-critical behavior: it reviews ONLY major
+bumps (minor/patch and unparseable titles are skipped), it grounds the prompt in the repo's usage
+note plus the changelog, and -- the load-bearing property -- any failure, non-major, or empty
+verdict leaves NO comment file so the workflow posts nothing.
 
 Run directly: `python scripts/test_dep_review.py`.
 """

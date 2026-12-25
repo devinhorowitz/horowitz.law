@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-Queue specific decisions into the Georgia Appellate Watch (scripts/queue_cases.py).
+"""Queue specific decisions into the Georgia Appellate Watch (scripts/queue_cases.py).
 
 INBOX MODE: read queue.txt at the repo root -- a hand-curated list of cases the
 editor found while working matters and wants screened into the feed -- and run

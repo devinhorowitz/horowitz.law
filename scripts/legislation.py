@@ -59,6 +59,10 @@ Environment:
                           further capped by the workflow step's budget (siteconfig.WATCH_STEP_MIN).
                           A batch still running at its deadline is CARRIED in watch_batches.json
                           and collected by the next run (scripts/watchbatch.py).
+  LEGISLATION_RECALL      re-read each screen drop with a stronger model (default on; 0 disables)
+  LEGISLATION_RECALL_MODEL recall audit model (default = LEGISLATION_MODEL)
+  LEGISCAN_SESSIONLIST_MIN, LEGISCAN_MASTERLIST_MIN  min seconds between polls of each LegiScan list
+                          (defaults 86400 and 3600; see POLL_MIN)
   LEGISLATION_DEBUG       if 1, log each step
 """
 import os
@@ -552,7 +556,7 @@ def _write_system(state):
 
 
 # A card that reports what the STATUTE fails to say is making a claim about a document the writer
-# never saw: _bill_brief shows a title and LegiScan\'s description, never the bill text. That is the
+# never saw: _bill_brief shows a title and LegiScan's description, never the bill text. That is the
 # same failure the opinion screen had -- asserting something about an unread source -- and it is the
 # more dangerous shape, because a gap reported as a gap reads as candour and leaves the reader MORE
 # confident. HB625 said the bill "does not identify the appointing authority... the length of the

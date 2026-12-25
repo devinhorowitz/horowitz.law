@@ -20,9 +20,11 @@ import render    # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 FAILS = []
+CHECKS = [0]
 
 
 def check(name, cond, detail=""):
+    CHECKS[0] += 1
     print(("  ok   " if cond else "  FAIL ") + name + (("  -- " + detail) if (detail and not cond) else ""))
     if not cond:
         FAILS.append(name)
@@ -328,7 +330,7 @@ def main():
     if FAILS:
         print("\nFAILED: %s" % ", ".join(FAILS))
         return 1
-    print("\nALL TESTS PASSED (%d checks)" % 38)
+    print("\nALL TESTS PASSED (%d checks)" % CHECKS[0])
     return 0
 
 

@@ -6,14 +6,14 @@ short teaser as a Resend *broadcast* to a Segment of confirmed subscribers. Each
 to its card on the site, and the synopsis is left on the page on purpose: the goal is to
 drive readers to horowitz.law, not to replace it.
 
-It also signals the week's CORRECTIONS. When the daily forward escalation or the weekend
+It also signals the week's CORRECTIONS. When the funnel's forward escalation or the
 reverse sweep flags an earlier card as treated adversely by a later decision, that card's
 treatment_date is stamped. This digest reads the merged opinions.json, so it sees only
 corrections that have actually been merged, and lists any whose treatment_date falls inside
 the window under a "flagged this week" section. Run it last in the weekly cycle, after the
-daily updates and the weekend sweep, and after the week's correction PRs are merged, so the
-email reflects and signals the corrected state. (The workflow_dispatch trigger lets you run
-it by hand right after merging, if you want exact control.)
+daily updates and after the week's correction PRs are merged, so the email reflects and
+signals the corrected state. (The workflow_dispatch trigger lets you run it by hand
+right after merging, if you want exact control.)
 
 Recipients and unsubscribes are managed by Resend, not by this script. The broadcast targets
 a Segment (everyone who confirmed via the double opt-in), is scoped to a Topic, and carries
@@ -33,6 +33,7 @@ Environment:
                      send it from the Resend dashboard. Default false (create and send).
   SITE_URL           Base page URL. Default 'https://horowitz.law/opinions'.
   DIGEST_POSTAL      Physical address line for the footer (CAN-SPAM). Default in siteconfig.py.
+  DIGEST_ALLOW_NO_POSTAL  '1' to send once with no postal line; otherwise an empty one refuses.
   DIGEST_DISCLAIMER  Not-legal-advice / advertising footer line. Default in siteconfig.py.
   DIGEST_PREHEADER   Inbox preview line.
   DIGEST_PREVIEW     Where to write the rendered HTML in a dry run. Default digest_preview.html.
@@ -84,9 +85,9 @@ PREHEADER  = os.environ.get("DIGEST_PREHEADER") or f"New {siteconfig.COVERAGE} d
 PREVIEW    = os.environ.get("DIGEST_PREVIEW") or os.path.join(REPO, "digest_preview.html")
 
 # --- Legislative & Regulatory Watch digest: a SEPARATE weekly broadcast to its own opt-in audience
-# and Topic, independent of the opinions digest above. OFF by default and structurally identical to
-# the per-area topics: with no segment configured it previews only and sends nothing, so behavior is
-# unchanged until the Resend audience/topic are wired. Reads the same card files the watch writes.
+# and Topic, independent of the opinions digest above. siteconfig.LEGISLATION_DIGEST says whether it
+# is meant to send, and the audience ids are wired there; if one is ever emptied while it is meant
+# to send, the run warns loudly instead of skipping. Reads the same card files the watch writes.
 LEG_JSON_PATH  = os.path.join(REPO, "legislation.json")
 REG_JSON_PATH  = os.path.join(REPO, "regulations.json")
 # The page carries four watch sections; this email carried two. Court rules have been rendering
@@ -475,7 +476,7 @@ _LEG_STATUS = {"enacted": "Enacted", "vetoed": "Vetoed"}
 
 
 def _load_leg_cards(path):
-    """Load a watch's card list (legislation.json / regulations.json); [] on any error (fail-open)."""
+    """Load one watch's card list (any of the four *_JSON_PATH files); [] on any error (fail-open)."""
     try:
         data = json.load(open(path, encoding="utf-8"))
         return data if isinstance(data, list) else []
@@ -484,8 +485,8 @@ def _load_leg_cards(path):
 
 
 def select_leg(cards, days):
-    """Cards first seen within the window, newest first. Both card types carry `first_seen` (discovery
-    date) and a display date (status_date for a law, publication_date for a rule)."""
+    """Cards first seen within the window, newest first. Every card type carries `first_seen` (the
+    discovery date); a law or regulation also has a display date (status_date, publication_date)."""
     since = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
     new = [c for c in cards if (c.get("first_seen") or "") >= since]
     new.sort(key=lambda c: (c.get("first_seen") or "",
@@ -782,8 +783,7 @@ def send_legislation_digest():
 
 def main():
     # The Legislative & Regulatory Watch is a separate broadcast to its own audience; run it first so
-    # a quiet opinions week (which returns early below) never suppresses it. It is inert until its
-    # Resend audience is configured.
+    # a quiet opinions week (which returns early below) never suppresses it.
     send_legislation_digest()
     entries = json.load(open(JSON_PATH, encoding="utf-8"))
     new, since = select(entries, DAYS)

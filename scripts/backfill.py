@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""
-Backfill the Georgia Appellate Watch archive (scripts/backfill.py).
+"""Backfill the Georgia Appellate Watch archive (scripts/backfill.py).
 
-SEED MODE (this file): given an explicit list of CourtListener cluster IDs --
+SEED MODE (the default): given an explicit list of CourtListener cluster IDs --
 the decisions harvested from the QPWB skill library, i.e. the cases the practice
 actually relies on -- run each through the daily pipeline's screen, triage, and
 summarize stages and write a card for each into opinions.json.
@@ -22,13 +21,18 @@ Text comes from the PDF enclosure on storage.courtlistener.com (Phase 2, no REST
 quota), falling back to the REST API only when extraction fails. Per case the
 only REST calls are the cluster/opinion/docket metadata lookups (about three).
 
+SWEEP MODE (BACKFILL_SWEEP=1): discover published opinions in a date window by search and run them
+through the same gating funnel as the daily pipeline (see run_sweep).
+
 Env:
   ANTHROPIC_API_KEY     required (same secret as the daily pipeline)
   COURTLISTENER_TOKEN   required (the search and the cluster/opinion/docket lookups are REST
                         calls, which CourtListener refuses without a token)
   DRY_RUN=1             print the recall report and drafted cards; write nothing
   OPINIONS_SEED         optional override of the seed list, comma-separated
-                        "cluster:court_id" pairs; court_id in {ga,gactapp,ca11,scotus}
+                        "cluster:court_id" pairs; court_id is any id in jurisdictions.py
+  BACKFILL_SWEEP=1      sweep mode; BACKFILL_FROM / BACKFILL_TO / BACKFILL_COURTS set the window
+  BACKFILL_BATCH=1      draft the seed through the 50%-priced Batch API
   (all OPINIONS_* funnel knobs are inherited from update.py)
 
 Run via .github/workflows/backfill.yml (workflow_dispatch).
@@ -240,10 +244,10 @@ def _assemble_card_row(v, p):
         print("  x %s: no card (%s)" % (name, "; ".join(problems) or "missing fields"))
         return row, None
 
-    # Phase-4 parity (HANDOFF item 7): build the card through update.assemble_entry so seeded
-    # cards carry the same taxonomy as the daily feed (first_impression, tort_reform,
-    # law_applied, additional_holdings). first_seen is the filing date, so the digest never
-    # treats a backfilled card as new this week.
+    # Phase-4 parity: build the card through update.assemble_entry so seeded cards carry the
+    # same taxonomy as the daily feed (first_impression, tort_reform, law_applied,
+    # additional_holdings). first_seen is the filing date, so the digest never treats a
+    # backfilled card as new this week.
     card = update.assemble_entry(v, cid, name, court, areas, docket, date_filed, url, date_filed)
     row["status"] = "card"
     print("  + %s [%s] screen=%s triage=%s/%s areas=%s%s"

@@ -22,6 +22,7 @@ Same discipline as diagnose.py:
 Usage (the dep-review workflow sets these per open major-bump PR):
   DEP_PR_TITLE, DEP_PR_BODY   the Dependabot PR (body carries the changelog / release notes)
   DEP_REVIEW_MODEL            model id (default claude-fable-5)
+  DEP_REVIEW_BATCH_SEC        wall-clock budget to wait on the batch (default 480)
   DEP_REVIEW_OUT              output markdown path (default scripts/dep_review_comment.md); written
                               only for a major bump with a usable verdict, so the workflow posts iff
                               the file is non-empty

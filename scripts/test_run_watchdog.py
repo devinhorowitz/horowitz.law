@@ -21,6 +21,8 @@ point. If a future change makes NORMAL_FAILURE report as silent, the watchdog ha
 duplicating every ordinary failure onto its own issue -- the pile-up the two-strike link
 rule was built to avoid. If it makes either of the others report as NOT silent, a dead
 runner goes unrecorded again.
+
+Run directly: `python scripts/test_run_watchdog.py`.
 """
 import json
 import os

@@ -27,6 +27,9 @@ Usage:
   # what is known so far
   python scripts/audit_log.py --summary
 
+  # drop counts per closed-list category token
+  python scripts/audit_log.py --categories --stage screen
+
 --dry-run prints the changes and writes nothing. Exit 0 on success, 1 on a usage or match error.
 """
 import argparse
@@ -152,7 +155,7 @@ def main(argv=None):
     ap.add_argument("--summary", action="store_true", help="print what is known so far")
     ap.add_argument("--categories", action="store_true",
                     help="drop counts per closed-list token, and any invalid ones")
-    ap.add_argument("--stage", help="restrict --list-unaudited to one stage")
+    ap.add_argument("--stage", help="restrict --list-unaudited or --categories to one stage")
     ap.add_argument("--limit", type=int, default=40, help="rows for --list-unaudited (default 40)")
     ap.add_argument("--path", default=update.REJECT_PATH, help="rejection log (default: the repo's)")
     ap.add_argument("--dry-run", action="store_true", help="print changes, write nothing")

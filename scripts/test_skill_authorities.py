@@ -30,6 +30,7 @@ import siteconfig  # noqa: E402
 import skill_authorities  # noqa: E402
 
 FAILS = []
+CHECKS = [0]
 
 SKILL_MD = """---
 name: qpwb-premises
@@ -42,6 +43,7 @@ The owner's duty to invitees is O.C.G.A. § 51-3-1 `[verify]`.
 
 
 def check(name, cond, detail=""):
+    CHECKS[0] += 1
     print(("  ok   " if cond else "  FAIL ") + name + (("  -- " + detail) if (detail and not cond) else ""))
     if not cond:
         FAILS.append(name)
@@ -161,7 +163,7 @@ def main():
     if FAILS:
         print("\nFAILED: %s" % ", ".join(FAILS))
         return 1
-    print("\nALL TESTS PASSED (15 checks)")
+    print("\nALL TESTS PASSED (%d checks)" % CHECKS[0])
     return 0
 
 

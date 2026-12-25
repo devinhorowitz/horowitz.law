@@ -12,7 +12,7 @@ jurisdiction:
   treatment.py  SCOPE_COURTS
 
 so adding a state is one entry in JURISDICTIONS below, not edits scattered across
-the pipeline. The three model prompts in update.py are still written for Georgia
+the pipeline. The model prompts in update.py are still written for Georgia
 and are NOT templated here; parameterizing them (and wiring per-jurisdiction
 output files and schedules) is a later phase, validated against a second-state
 test. Georgia is the only active jurisdiction today.
@@ -33,7 +33,7 @@ import os
 import re
 
 # --- the registry ------------------------------------------------------------
-# label:  jurisdiction name (used in prompts in a later phase)
+# label:  jurisdiction name (the page's jurisdiction filter; prompts in a later phase)
 # courts: feed order. cl = CourtListener court id; key = internal/display key;
 #         label = human name; suffix = short citation suffix for titles/RSS;
 #         system = "state" or "federal", the federal-vs-state grouping the site
@@ -129,8 +129,8 @@ JURISDICTIONS["al"] = {
 }
 
 # Court tables, derived from the active jurisdiction's courts plus any courts of
-# other registered jurisdictions monitored at less than full coverage (today just
-# the Supreme Court of Florida). Each monitored extra carries its owning
+# other registered jurisdictions monitored at less than full coverage (today
+# Florida and Alabama). Each monitored extra carries its owning
 # jurisdiction key ("jx") so a state card stamps under the right state rather than
 # the active-jurisdiction fallback. Active courts come first; OPINIONS_COURTS still
 # narrows the feed list (escape hatch) without touching the maps.
@@ -157,7 +157,7 @@ def jurisdiction_mode(key):
 
 def jurisdiction_filter_note(key):
     """Optional jurisdiction-filter label note: a partially covered state can name
-    its coverage (Florida shows "supreme court", its only screened state court).
+    its coverage (Florida and Alabama show "also pulled").
     When absent the renderer falls back to the mode-based default ("\u00b7 federal"
     for overlays, nothing for a fully covered state)."""
     return JURISDICTIONS.get(key, {}).get("filter_note")

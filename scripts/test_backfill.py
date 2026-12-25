@@ -20,11 +20,13 @@ import update        # noqa: E402
 import batch         # noqa: E402
 
 FAILS = []
+CHECKS = [0]
 AREA = next(iter(update.VALID_AREAS))          # a valid practice-area code
 COURT_ID = next(iter(update.COURT_MAP))        # a CourtListener court id that maps to an internal key
 
 
 def check(name, cond, detail=""):
+    CHECKS[0] += 1
     print(("  ok   " if cond else "  FAIL ") + name + (("  -- " + detail) if (detail and not cond) else ""))
     if not cond:
         FAILS.append(name)
@@ -98,7 +100,7 @@ def main():
     if FAILS:
         print("\nFAILED: %s" % ", ".join(FAILS))
         return 1
-    print("\nALL TESTS PASSED (13 cases)")
+    print("\nALL TESTS PASSED (%d checks)" % CHECKS[0])
     return 0
 
 
