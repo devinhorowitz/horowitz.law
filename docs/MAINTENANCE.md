@@ -153,9 +153,8 @@ The dry-run previews (`digest_preview.html`, `digest_legislation_preview.html`,
 - **Add a case by hand.** Commit its CourtListener URL or cluster id to `queue.txt`; the
   queue workflow picks it up.
 - **Bump a dependency (GitHub Action or Python).** Dependabot opens the PR; read the changelog and
-  merge (or close) it by hand. The design is that `automerge` takes a patch or minor bump on green CI
-  and `dep-review` notes a major one, but neither matches Dependabot's PRs today (see "The
-  workflows" below).
+  merge (or close) it by hand. Nothing merges it for you. On a major bump, `dep-review` posts an AI
+  second opinion first (while the site is live; it is paused with the other paid jobs).
 - **Tune the pipeline.** Model ids live in the scripts (PIPELINE.md, "Changing a model"); switches,
   limits and effort levels live in `scripts/siteconfig.py`. A few budgets can also be overridden by
   a repository Variable (PIPELINE.md, "Tuning").
@@ -272,8 +271,8 @@ Automatic, on a schedule:
 | render-sync | daily | re-renders pages from `opinions.json`; opens a PR if they drifted |
 | model-watch | daily | checks the Models API for a newer Claude model in a pinned tier; judges it once on the golden set at matched effort, posts the verdict to a tracking issue, and opens a bump PR when `MODEL_WATCH_TOKEN` is set |
 | heartbeat | daily | dead-man's-switch: opens a tracking issue if the funnel stalls (no scan in 48h) or stops finding cards (30d), or if the keepalive marker is older than 96h; the one alert that fires when runs stop |
-| automerge | every 6 hours | meant to merge the verified-safe self-healing PRs (render-sync, and patch/minor dependabot bumps) so they ship untended. **As written it merges nothing**: its author checks never match the names `gh` reports (the workflow's own header says how), so every PR waits for you |
-| dep-review | every 6 hours | meant to post a one-time AI good-to-go/caution note (Fable, via the 50%-priced Batch API) on each major dependabot bump, scoped to how this repo uses the dep. Its author filter has the same mismatch as automerge's, so it finds no PR to review |
+| automerge | every 6 hours | **merges nothing, by the owner's choice**: every PR waits for you. It was built to merge the verified-safe self-healing PRs (render-sync, and patch/minor dependabot bumps), and its author checks never match the names `gh` reports (the workflow's own header says how) |
+| dep-review | every 6 hours | posts a one-time AI good-to-go/caution note (Fable, via the 50%-priced Batch API) on each major dependabot bump, scoped to how this repo uses the dep |
 | legislation | Sundays | the statute, regulation, court-rule and ethics watches; holds every card in one review PR (LEGISLATION.md) |
 | digest | Mondays | the weekly email digest, sent last in the cycle |
 | smell | Mondays | re-reads logged drop reasons and files suspect drops on a tracking issue (PIPELINE.md) |
@@ -284,8 +283,9 @@ Automatic, on a schedule:
 On a push or pull request made by a person (ci only when it touches its watched paths:
 `scripts/`, `.github/workflows/`, `public/`, `functions/`, the sources `render.py` reads
 (`opinions.json`, `legislation.json`, `regulations.json`, `courtrules.json`, `ethics.json`,
-`resume.md`, `README.md`), `requirements*.txt`, `.python-version`, `ruff.toml`, `wrangler.toml`; ruff on a push that touches `scripts/`, or a pull request that touches `scripts/`,
-`ruff.toml` or its own workflow):
+`resume.md`, `README.md`), `requirements*.txt`, `.python-version`, `ruff.toml`, `wrangler.toml`;
+ruff on a push that touches `scripts/`, or a pull request that touches `scripts/`, `ruff.toml` or
+its own workflow):
 
 | Workflow | What it does |
 | --- | --- |
@@ -382,10 +382,10 @@ It is never a repo Variable: the value that runs is the value in review.
     daily if the manifest is still old, from the first heartbeat after `DORMANT` is cleared.
 - **render-sync PRs still need a person.** automerge's author filters compare against
   `github-actions[bot]` and `dependabot[bot]`, and `gh` reports `app/github-actions` and
-  `app/dependabot`, so nothing merges itself (`automerge.yml`, its own comment). Changing that turns
-  on unattended merges, which is the owner's call, so dormant mode leaves it alone. Merge the
-  render-sync PR by hand now and then, and at least for the January footer year and before
-  `security.txt` expires (2027-05-30).
+  `app/dependabot`, so nothing merges itself (`automerge.yml`, its own comment). That is how the
+  owner wants it: changing the comparison would turn on unattended merges. Merge the render-sync PR
+  by hand now and then, and at least for the January footer year and before `security.txt` expires
+  (2027-05-30).
 - **A `queue.txt` line pushed while dormant** stays in the file; dispatch queue after resuming.
 - **What readers see.** Static text from render, so the CSP is untouched, and all of it goes away
   when the switch is cleared:
@@ -589,22 +589,20 @@ It is never a repo Variable: the value that runs is the value in review.
   scoped to this repo with Contents and Pull requests set to write. Workflows scope is no longer
   needed (a bump no longer edits `.github/workflows/`) and should be revoked. Without the token
   the daily check, the golden-set eval and the tracking issue still run; only the PR is skipped.
-- `automerge` is built so the self-healing PRs merge themselves, but as written it merges nothing:
-  its author checks compare `github-actions[bot]` and `dependabot[bot]`, and `gh` reports
-  `app/github-actions` and `app/dependabot`. Until that is changed (the owner's call, since it turns
-  on unattended merges), merge them by hand. What it would do: merge a **render-sync** PR only after
-  re-verifying it is a faithful re-render (data untouched, only `public/` changed, and re-rendering
-  the PR head yields no further diff), and a **dependabot** bump (a GitHub Actions pin or a Python
+- `automerge` merges nothing, and that is the owner's choice (2026-12-25): merge every PR by hand.
+  It was built so the self-healing PRs would merge themselves, but its author checks compare
+  `github-actions[bot]` and `dependabot[bot]`, and `gh` reports `app/github-actions` and
+  `app/dependabot`. Do not correct that in passing, because it turns on unattended merges. What it
+  would do: merge a **render-sync** PR only after re-verifying it is a faithful re-render (data
+  untouched, only `public/` changed, and re-rendering the PR head yields no further diff), and a **dependabot** bump (a GitHub Actions pin or a Python
   dependency) only when its CI checks are all green — but **patch and minor only**. A **major**
   dependabot bump is held for you: CI here is hermetic and never runs the risky runtime paths (pypdf
   on real PDFs), so green CI does not prove a major bump safe. It fails closed: a bump whose major
   it cannot parse as unchanged (an odd title, a grouped update) is held too. **model-watch is
   likewise never auto-merged** — it changes the model that writes the legal cards, and CI never runs
-  that model, so you review and merge those by hand. To pause all auto-merging once it works,
-  disable the `automerge` workflow in the Actions tab.
-- `dep-review` is meant to give major dependabot bumps an AI second opinion. Its author filter has
-  the same mismatch, so it has not reviewed one yet. As designed, it (a scheduled poll, like
-  automerge) posts one comment per major-bump PR — good-to-go, caution, or hold — reasoning over the
+  that model, so you review and merge those by hand.
+- `dep-review` gives major dependabot bumps an AI second opinion. It is a scheduled poll that
+  posts one comment per major-bump PR — good-to-go, caution, or hold — reasoning over the
   changelog in the PR body against a note of how this repo actually uses that dependency
   (`scripts/dep_review.py`, `DEP_USAGE`). It is advisory and merges nothing; a broken run posts
   nothing. Add a `DEP_USAGE` entry when a new dependency is worth a repo-specific review.

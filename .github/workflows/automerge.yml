@@ -2,8 +2,9 @@ name: Auto-merge self-healing PRs
 
 # The render-sync and dependabot bots open PRs that reconcile drift or bump action pins, but
 # nobody merges them when the project runs untended -- so the self-healing never reaches main and
-# the fix silently never ships. This merges those two, and ONLY those two, each after an
-# INDEPENDENT safety check:
+# the fix silently never ships. This was built to merge those two, and ONLY those two, each after an
+# INDEPENDENT safety check. It merges nothing today, by the owner's choice (2026-12-25): every PR is
+# merged by hand. The "Author checks" note below says what keeps it that way. What it would do:
 #
 #   * bot/opinions-render (render-sync): merged only when the PR is a faithful, exact re-render --
 #     it changes nothing outside public/, opinions.json is byte-identical to main (render-sync
@@ -34,8 +35,9 @@ name: Auto-merge self-healing PRs
 #
 # Author checks: `gh ... --json author --jq '.author.login'` returns bot logins as 'app/dependabot'
 # and 'app/github-actions', not the 'dependabot[bot]' / 'github-actions[bot]' forms compared
-# against below, so as written both author checks never match: the render-sync job always leaves
-# its PR for a human, and the dependabot job never finds a PR to merge.
+# against below, so neither author check ever matches: the render-sync job always leaves its PR for a
+# human, and the dependabot job never finds a PR to merge. Do NOT "fix" the comparison in passing:
+# correcting it turns on unattended merges to main, and each of those deploys the live site.
 
 on:
   schedule:

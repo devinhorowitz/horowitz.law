@@ -1,16 +1,15 @@
 name: dependency-bump review
 
-# automerge.yml holds Dependabot MAJOR bumps for a human (green CI can't prove a major dependency
-# change safe when the tests are hermetic). This posts a ONE-TIME AI second opinion on each open
-# major-bump PR: good-to-go / caution / hold, scoped to how THIS repo actually uses the dependency,
-# grounded in the release notes Dependabot embeds in the PR body. Advisory only -- it merges nothing;
-# the bump stays held regardless. scripts/dep_review.py fails silently, so a broken reviewer never
-# blocks or misleads.
+# Every Dependabot bump is merged by hand, and a MAJOR one is the hard call: green CI can't prove it
+# safe when the tests are hermetic. This posts a ONE-TIME AI second opinion on each open major-bump
+# PR: good-to-go / caution / hold, scoped to how THIS repo actually uses the dependency, grounded in
+# the release notes Dependabot embeds in the PR body. Advisory only -- it merges nothing.
+# scripts/dep_review.py fails silently, so a broken reviewer never blocks or misleads.
 #
 # A scheduled poll, not a `pull_request` trigger, on purpose: a Dependabot-triggered workflow gets a
 # read-only token and NO access to ANTHROPIC_API_KEY (GitHub's Dependabot-secrets split). Running on
-# our own schedule keeps it in the base context where the secret is available -- the same reason
-# automerge.yml polls. Major bumps are rare and not time-critical, so a few-hourly poll is plenty.
+# our own schedule keeps it in the base context where the secret is available. Major bumps are rare
+# and not time-critical, so a few-hourly poll is plenty.
 
 on:
   schedule:
@@ -76,8 +75,9 @@ jobs:
         run: |
           set -e
           MARKER="Automated dependency-bump review"
+          # gh reports Dependabot's login as 'app/dependabot', not the 'dependabot[bot]' of the REST API.
           nums=$(gh pr list --repo "$R" --state open --json number,headRefName,author \
-                   --jq '.[] | select(.author.login=="dependabot[bot]" and (.headRefName|startswith("dependabot/"))) | .number')
+                   --jq '.[] | select(.author.login=="app/dependabot" and (.headRefName|startswith("dependabot/"))) | .number')
           if [ -z "$nums" ]; then echo "No open dependabot PRs."; exit 0; fi
           for num in $nums; do
             # Idempotent across polls: skip a PR we have already reviewed.

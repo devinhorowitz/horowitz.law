@@ -24,6 +24,15 @@ def check(name, cond, detail=""):
         FAILS.append(name)
 
 
+def test_workflow_author_filter():
+    """`gh ... --json author` reports Dependabot as 'app/dependabot'. The workflow compared against
+    'dependabot[bot]', the REST API's form, so it found no PR to review until 2026-12-25."""
+    wf = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           ".github", "workflows", "dep-review.yml"), encoding="utf-8").read()
+    check("the workflow matches Dependabot's login as gh reports it",
+          '.author.login=="app/dependabot"' in wf and '.author.login=="dependabot[bot]"' not in wf)
+
+
 class Stub:
     """Stand-in for dep_review._call_model: returns a fixed verdict (or raises), and records calls."""
     def __init__(self, ret):
@@ -66,6 +75,7 @@ def run_main(title, body, ret, tmp):
 
 def main():
     print("dependency-bump review:")
+    test_workflow_author_filter()
 
     # --- classify: major vs minor/patch, prefixes, v-prefix, group updates ---
     c = dep_review.classify("Bump pypdf from 6.14.2 to 7.0.0")
