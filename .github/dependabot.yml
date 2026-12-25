@@ -9,8 +9,6 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "ci"
-    labels:
-      - "dependencies"
 
   # Python deps pinned in requirements.txt / requirements-ci.txt (pypdf, pyyaml). pypdf parses
   # untrusted court PDFs inside jobs holding secrets, so keeping it patched is a security concern,
@@ -24,6 +22,4 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "deps"
-    labels:
-      - "dependencies"
 

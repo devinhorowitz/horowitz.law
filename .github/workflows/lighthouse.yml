@@ -50,7 +50,7 @@ jobs:
             bash scripts/gh_retry.sh issue comment "$num" --repo "$GITHUB_REPOSITORY" --body "$body" || true
           else
             bash scripts/gh_retry.sh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
-              --label automated --label perf --body "$body" || true
+              --label automated --body "$body" || true
           fi
 
       # Symmetric with the step above: when a later run passes its (error-level) assertions, close the

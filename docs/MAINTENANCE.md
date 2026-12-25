@@ -282,8 +282,9 @@ Automatic, on a schedule:
 | watchdog | when another workflow finishes | files an issue for a run that died without reporting itself |
 
 On a push or pull request made by a person (ci only when it touches its watched paths:
-`scripts/`, `.github/workflows/`, `public/`, `opinions.json`, `functions/`, `requirements*.txt`,
-`.python-version`; ruff on a push that touches `scripts/`, or a pull request that touches `scripts/`,
+`scripts/`, `.github/workflows/`, `public/`, `functions/`, the sources `render.py` reads
+(`opinions.json`, `legislation.json`, `regulations.json`, `courtrules.json`, `ethics.json`,
+`resume.md`, `README.md`), `requirements*.txt`, `.python-version`, `ruff.toml`, `wrangler.toml`; ruff on a push that touches `scripts/`, or a pull request that touches `scripts/`,
 `ruff.toml` or its own workflow):
 
 | Workflow | What it does |
