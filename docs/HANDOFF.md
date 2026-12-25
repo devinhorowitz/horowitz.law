@@ -93,14 +93,16 @@ outside GitHub notices if every cron dies.
 - 2026-12-25, straight to `main`: a style, documentation and convention sweep. Dead code and unused
   CSS removed, stale comments corrected, the lint rules extended (`ruff.toml`), every doc checked
   against the code, and the conventions written down in ../AGENTS.md. No behavior change.
+- 2026-12-25, straight to `main`, after the sweep: the small bugs it found (unstyled links in
+  treatment notes, faint text, a missing focus outline, checks that could not fail or file),
+  dep-review matching Dependabot's login, and the weekly drop-reason job cut back to its free report.
 
 ## Open pull requests and issues
 
 Three Dependabot bumps opened on 2026-12-25: #405 (harden-runner 2.24.1), #406 (lighthouse-ci-action
-13.9.0) and #407 (pypdf 7.4.2). automerge will not merge them: its author checks compare
-`github-actions[bot]` and `dependabot[bot]`, and `gh` reports `app/github-actions` and
-`app/dependabot`. Every PR needs a person. dep-review's filter has the same mismatch, so it reviews
-nothing.
+13.9.0) and #407 (pypdf 7.4.2). Merge them by hand: automerge merges nothing, by the owner's choice
+(MAINTENANCE.md, "The workflows"). All three are minor or patch bumps, so dep-review, which now
+matches Dependabot's PRs, has nothing to say about them.
 
 Open issues:
 
@@ -170,12 +172,12 @@ The ranked queue, short form. Steps 1-2 need no credit.
 7. Treatment catch-up by hand, after the backfill (they share the CourtListener quota): 10 cards
    never swept, about 30-35 citers, $0.2-1.2.
 8. Further cost levers, saving about $8-10 a month: carry triage and guard batches to the next
-   run, run the golden evals through Batches, repin to Haiku 5.5 and Opus 5.6 if they pass, retire
-   the model smell pass (the owner's call: 0 recoveries in 37 reads, and the review date in
-   PIPELINE.md, 2026-11-30, has passed), move the Fable pins to claude-fable-5-2 (20% cheaper).
-9. Hygiene: delete the leftover branches (34 on 2026-12-25, 23 of them merged) and turn on
-   "Automatically delete head branches"; decide whether automerge should accept the `app/...`
-   logins, which turns on unattended merges (the owner's call).
+   run, run the golden evals through Batches, repin to Haiku 5.5 and Opus 5.6 if they pass, move the
+   Fable pins to claude-fable-5-2 (20% cheaper). The weekly model smell pass is already retired
+   (2026-12-25; PIPELINE.md, "Standing decision").
+9. Hygiene: delete the 21 merged `claude/*` and `fix/*` branches (approved 2026-12-25; the session
+   that tried got a 403 on the delete) and turn on "Automatically delete head branches". Keep the
+   `bot/*` branches, which the workflows write to, and the unmerged ones.
 10. Cloudflare: turn off Web Analytics auto-injection (its beacon is blocked by the CSP and costs a
     Lighthouse console error); keep hunting the zone-wide ACAO header (below).
 11. Monitoring: set `HEARTBEAT_PING_URL` and add its host to heartbeat's allowlist; find out why
