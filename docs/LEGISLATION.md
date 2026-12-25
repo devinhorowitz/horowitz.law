@@ -252,16 +252,18 @@ status (pending/effective), and effective date.
 
 Beyond the RSS feeds and the page, subscribers can get a **weekly "Legislative & Regulatory Watch"
 email** — a *separate* Resend broadcast from the Georgia Appellate Watch opinions digest, with its
-own audience, Topic, and unsubscribe. It is sent **only in weeks with new legislation/regulation
+own audience, Topic, and unsubscribe. It is sent **only in weeks with new
 cards** (a quiet week sends nothing), built by `scripts/digest.py` (`send_legislation_digest`) from
-`legislation.json` + `regulations.json`, folding both streams into one email.
+the four card files (`legislation.json`, `regulations.json`, `courtrules.json`, `ethics.json`),
+folding every stream into one email.
 
 The `/subscribe` page carries a **"legislation & regulations"** checkbox. It rides the existing
-`area` field, so `confirm.js` maps it through `RESEND_AREA_TOPICS` with no backend change. The
-feature ships **dormant**: with `RESEND_LEGISLATION_SEGMENT_ID` unset the digest previews but never
-sends. To activate: create a Resend Topic + Segment for legislation, set
-`RESEND_LEGISLATION_SEGMENT_ID` / `RESEND_LEGISLATION_TOPIC_ID` (repo Variables, wired in
-`digest.yml`), and map `"legislation"` → that Topic in `RESEND_AREA_TOPICS`.
+`area` field, but `confirm.js` handles it apart from the practice areas: ticking it adds the contact
+to the watch's own Segment and opts them into its Topic, on top of whatever else they chose. The two
+ids live in `scripts/siteconfig.py` (for the send) and `wrangler.toml` (for the subscribe Function),
+and `check_site.py` fails if the copies differ. `siteconfig.LEGISLATION_DIGEST` says whether the
+email is meant to send; an empty id while it is on is a fault the digest run warns about, not an off
+switch. MAINTENANCE.md, "The Legislative & Regulatory Watch email", has the history.
 
 ## The workflow
 
@@ -353,26 +355,28 @@ nowhere. The run is now organized so that no watch can cost the others their wor
   run starts from `main`, and a carry left on the unmerged review branch would be paid for again. A
   carry never publishes anything by itself: the cards it produces go to review like any others.
 
-A manual dispatch defaults to `dry_run` (prints the drafted cards, writes nothing). The regulatory
-half runs with no key, so it works on the first scheduled run even before `LEGISCAN_API_KEY` is set.
+A manual dispatch defaults to `dry_run` (prints the drafted cards, writes nothing). The other three
+watches need no source key, so they work without `LEGISCAN_API_KEY`.
 
-## Going live
+## Running it
 
-One operator step: **add the `LEGISCAN_API_KEY` secret** (Settings → Secrets and variables →
-Actions). A free key from legiscan.com/legiscan. Until it is set, every scheduled run is a clean
-no-op — the workflow is already committed and safe to leave enabled. The `ANTHROPIC_API_KEY` secret
-the opinion pipeline already uses is reused here.
+The watch is live (paused with everything else while `siteconfig.DORMANT` is set). The statute half
+needs the `LEGISCAN_API_KEY` secret (Settings → Secrets and variables → Actions; a free key from
+legiscan.com/legiscan); without it that half is a clean no-op. The `ANTHROPIC_API_KEY` secret the
+opinion pipeline uses is reused here.
 
-Preview it by hand first (needs both keys):
+Preview it by hand (needs both keys):
 
 ```
 LEGISCAN_API_KEY=... ANTHROPIC_API_KEY=... python scripts/legislation.py --json
 ```
 
 Optional repo Variables tune it without editing code: `LEGISLATION_STATES` (default `GA,US` — a
-comma list of LegiScan jurisdictions; set to `GA` to drop the federal overlay), plus
-`LEGISLATION_SCREEN_MODEL`, `LEGISLATION_MODEL`, `LEGISLATION_MAX`, and the LegiScan cache-window
-guards `LEGISCAN_SESSIONLIST_MIN` / `LEGISCAN_MASTERLIST_MIN` (seconds; default 86400 / 3600).
+comma list of LegiScan jurisdictions; set to `GA` to drop the federal overlay), `LEGISLATION_MAX`,
+`REGULATION_AGENCIES`, `COURTRULES_URLS` and `ETHICS_URLS`. The models are pinned in the scripts;
+`LEGISLATION_MODEL`, `LEGISLATION_SCREEN_MODEL` and the LegiScan cache-window guards
+`LEGISCAN_SESSIONLIST_MIN` / `LEGISCAN_MASTERLIST_MIN` (seconds; default 86400 / 3600) are
+environment overrides for a local run.
 
 ## Status
 
@@ -382,8 +386,7 @@ guards `LEGISCAN_SESSIONLIST_MIN` / `LEGISCAN_MASTERLIST_MIN` (seconds; default 
   by the CI idempotency and CSP/hashed-asset guards); and the weekly `legislation.yml` workflow with its
   review-PR wiring; and the **federal statute overlay** (`LEGISLATION_STATES=GA,US`) — the FAAAA /
   motor-carrier and federal-jurisdiction statutes that reach a Georgia practice, screened strictly,
-  rendered with a `U.S.` jurisdiction label beside the Georgia core on the same page. Add the key
-  to turn it all on.
+  rendered with a `U.S.` jurisdiction label beside the Georgia core on the same page.
 - **Shipped (regulations):** the **FMCSA regulatory watch** (`scripts/regulations.py` +
   `test_regulations.py`) — Federal Register final rules in 49 CFR, keyless, rendered in the
   "Federal regulations" section with its own `regulations.xml` feed, run by the same weekly workflow.

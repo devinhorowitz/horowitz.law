@@ -41,7 +41,8 @@ changes ledger (`/changes`) records every later correction, so a bad card leaves
 daily maintenance job re-validates a rotating slice of already-published cards against their
 opinion text; and every card is hand-editable in `opinions.json` (see "Editing content by
 hand"). Every card also carries the prototype banner and the per-card "verify against the
-opinion before relying" line.
+opinion before relying" line; keep both in place while these are AI-drafted summaries on a public
+page under your name.
 
 ### The Fable senior review of held cases
 
@@ -65,9 +66,9 @@ to clear one unless the text makes plain it does not change existing law -- a ba
 
 Every Fable verdict is logged to `opinions_fable_review.jsonl` (bounded), and an auto-cleared card's
 publish PR records that it was Fable-cleared and why, so nothing clears invisibly. To watch Fable's
-judgment before trusting it, set `OPINIONS_FABLE_REVIEW=advisory` in the environment of the run; to
-turn it off, `off`. It is an env var, not a repo Variable -- no workflow plumbs one (see "Changing a
-model" below).
+judgment before trusting it, set the `OPINIONS_FABLE_REVIEW` repository Variable to `advisory`; to
+turn it off, `off`. `opinions.yml` passes the Variable through and defaults it to `clear`; run
+anywhere else, `update.py` defaults to `off`.
 
 If you maintain this: do not assume a card on the site was reviewed by a person -- most were not,
 and in `clear` mode even some *held* cards were resolved by Fable, not you. Raise the bar -- route
@@ -615,8 +616,8 @@ drafting skill to read its area slice at draft time.
   same-day parties), runs the funnel and the per-card
   checks, appends keepers to `opinions.json`, updates `opinions_state.json`, runs the forward
   escalation and the authority watch, calls the renderer, logs the run to
-  `opinions_pipeline_log.jsonl` and drops to `opinions_rejections.jsonl`, and writes a PR summary
-  to `scripts/pr_body.md`.
+  `opinions_pipeline_log.jsonl` and drops to `opinions_rejections.jsonl`, and writes the run summary
+  to `scripts/pr_body.md` and the held cases' review text to `scripts/pr_body_review.md`.
 - `scripts/render.py` renders `opinions.json` into the cards in `opinions.html` (between the
   `opinions:start` / `opinions:end` markers), `archive.html`, the per-opinion permalink pages
   under `/o/`, the `opinions.xml` and `changes.xml` feeds, the `/changes`, `/stats`, and
@@ -636,17 +637,18 @@ drafting skill to read its area slice at draft time.
 - `scripts/backfill.py` and `scripts/queue_cases.py` fill historical gaps and resolve specific
   cases on demand.
 - `scripts/safeio.py` is crash-safe atomic writes; `scripts/check_refs.py`,
-  `scripts/check_site.py`, and `scripts/test_update.py` (hermetic unit tests for the per-card
-  guards) are the CI guards.
+  `scripts/check_site.py`, and the hermetic `scripts/test_*.py` and `test_*.mjs` suites are the CI
+  guards. The `scripts/stress_*.py` files are fault-injection harnesses, also hermetic; CI only
+  imports them, so run them by hand after changing the code each one names.
 - The state files (`opinions_state.json`, `treatment_state.json`, `skill_alert_state.json`) record
   what has already been processed so nothing is redone; each is capped to bound growth.
 
 ## The workflows
 
-The main workflows under `.github/workflows/`:
+The main workflows under `.github/workflows/` (MAINTENANCE.md, "The workflows", lists every one):
 
-- `opinions.yml` runs the funnel every four hours and opens the PR. If a content PR is already
-  open, a scheduled run skips, so review is never raced.
+- `opinions.yml` runs the funnel every four hours: clean cards publish straight to `main`, and held
+  cases go to the one bundled review PR.
 - `treatment.yml` runs the reverse sweep in short resumable runs. Its schedule is commented out,
   so it runs only when dispatched by hand; the file's header says what must hold before the cron
   comes back.
@@ -670,17 +672,20 @@ audit, run in audit mode by necessity. Dependency bumps come through Dependabot.
 
 ## Editorial and commit model
 
-Two kinds of run, kept apart on purpose:
+What a funnel run commits, and where (`opinions.yml`, with the file selection in
+`scripts/publish.py`):
 
-- A content run (new cards, or a card raised to caution) writes `opinions.json` and rides a review
-  PR titled "Georgia Appellate Watch: new opinions". Nothing on the public page changes until you
-  merge.
-- A no-op run (the funnel carded nothing) commits only bookkeeping, the seen-state and run stats,
-  straight to main with `[skip ci]`.
+- **New clean cards** go straight to `main` with the re-rendered pages and the run's bookkeeping, in
+  one commit without a skip token, so Cloudflare deploys it.
+- **Held cases** (a guard flag, or a change to a published card) are staged under `review/` on the
+  `bot/opinions-review` branch. Nothing about them reaches a public page until a person merges that
+  PR, and then `review-apply.yml` applies them. See "Reviewing and publishing".
+- **A run that carded nothing** commits only bookkeeping, the seen-state and run logs, straight to
+  `main` with `[skip ci]`.
+- **Every scan** also stamps `public/status.json` with `[skip actions]`, which Cloudflare still
+  deploys, so the freshness marker reaches production (MCP.md says why that token).
 
-The state files that must stay in step with `opinions.json` ride the PR on a content run and commit
-straight to main on a no-op run. The run guard means only one PR is ever open, so that state never
-double-advances.
+Backfill, queue and the treatment sweep open their own PRs and never publish by themselves.
 
 ## One-time setup
 
@@ -798,7 +803,8 @@ for it.
 ## Test it before trusting the schedule
 
 - From GitHub: open the Actions tab, select "Georgia Appellate Watch", and use "Run workflow" (the
-  `workflow_dispatch` trigger). Watch the log, then review the PR it opens.
+  `workflow_dispatch` trigger). Watch the log; clean cards publish to `main`, and a held case opens
+  the review PR.
 - Locally, without writing anything:
   ```
   ANTHROPIC_API_KEY=sk-... COURTLISTENER_TOKEN=... DRY_RUN=1 python scripts/update.py
@@ -879,16 +885,17 @@ When adding an entry by hand, copy an existing one for shape.
 
 ## Tuning
 
-Set these as repository Variables, as `env:` on the funnel step in the workflow, or export them when
-running locally:
+These are environment variables. Export them for a local run, or set them as `env:` on the funnel
+step. Only a few are also read from a repository Variable, because `opinions.yml` passes those
+through: `OPINIONS_MAX`, `OPINIONS_FABLE_REVIEW` and the four `OPINIONS_*_BATCH_SEC` budgets. A model
+id is never one of them (see "Changing a model").
 
 - `OPINIONS_MODEL` (default `claude-opus-5`): the Tier 3 summarizer.
 - `OPINIONS_TRIAGE_MODEL` (default `claude-sonnet-5`): the Tier 2 full-read gate. `""` disables it.
-- `OPINIONS_SCREEN_MODEL` (default `claude-haiku-4-5-20251001`): the Tier 1 excerpt screen. `""`
+- `OPINIONS_SCREEN_MODEL` (default `claude-haiku-4-5`): the Tier 1 excerpt screen. `""`
   disables it.
-- `OPINIONS_PRETRIAGE_MODEL` (default `claude-haiku-4-5-20251001` in code, shipped off in the
-  workflow): the Tier 1.5 Haiku full-read screen. Set the repository Variable to enable it once the
-  golden-set recall check passes. `""` disables it.
+- `OPINIONS_PRETRIAGE_MODEL` (default `claude-haiku-4-5`): the Tier 1.5 Haiku full-read screen, on by
+  default. `""` disables it. Run the golden set's `recall` mode after changing it.
 - `OPINIONS_CROSSCHECK_MODEL`, `OPINIONS_COMPLETENESS_MODEL` (default: the triage model): the
   per-card fidelity and completeness checks. `""` disables either.
 - `OPINIONS_CROSSCHECK_TRIES` (default `3`): how many times the fidelity crosscheck re-asks on a
@@ -901,7 +908,7 @@ running locally:
 
 The three derived checks track a primary model by default: cross-check and completeness follow
 `OPINIONS_TRIAGE_MODEL`, and the audit follows `OPINIONS_MODEL`. So a full model-generation upgrade is
-a handful of Variable edits and the derived checks move with them unless you set their own Variables.
+a few pin edits in `scripts/update.py`, and the derived checks move with them.
 
 - `OPINIONS_JURISDICTION` (default `ga`): the active jurisdiction key in `scripts/jurisdictions.py`.
 - `OPINIONS_COURTS` (default: the active jurisdiction's full court set, currently the eight courts
@@ -937,9 +944,9 @@ at about $0.76, re-run every day whether or not anything changed). Then come the
 (about $13), maintain's synchronous re-validation (about $6), one model-watch eval (about $4),
 legislation (about $2.50), queue (about $1.30), and under $1 between court rules, ethics,
 regulations, the weekly drop-reason audit and dep-review. Memoizing the golden check, so that it
-re-runs only when a model, a prompt, an effort or the golden set changes, plus a weekly canary, is
-the first and cheapest lever, worth about $20 a month; it is in place once `maintain` reuses a
-recent golden pass instead of re-running the set. With maintain's re-validation, the carried
+re-runs only when a model, a prompt, an effort or the golden set changes, plus a weekly canary, was
+the first and cheapest lever, worth about $20 a month; it has been in place since 2026-12-23 (PR
+#400), as has batching maintain's re-validation. With maintain's re-validation, the carried
 triage and guard work and the model-watch evals also going through Batches, a month comes to about
 $23, and to about $18 once the newer Haiku and Opus pass the golden set.
 
@@ -947,19 +954,3 @@ A restart after a long pause costs extra. The gap from 2026-10-01 to late Decemb
 about $80, most of it the backfill sweep, which triages and drafts synchronously
 (docs/MAINTENANCE.md, "How to resume"). The only fixed bill is the yearly .law renewal; the CDN,
 the runners, and the repository are free.
-
-## Dropping the gate later
-
-Once you trust it, you can publish without the PR step. Replace the "Open pull request" step with a
-direct commit:
-```yaml
-      - name: Commit and push
-        run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add opinions.json public/opinions.xml opinions_state.json public/opinions.html opinions_rejections.jsonl opinions_pipeline_log.jsonl
-          git diff --cached --quiet || git commit -m "opinions: add new appellate decisions"
-          git push
-```
-Keep the prototype banner and the per-card "verify against the opinion" line in place while these are
-AI-drafted summaries on a public page under your name.

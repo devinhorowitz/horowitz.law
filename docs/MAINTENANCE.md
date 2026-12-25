@@ -21,8 +21,9 @@ A file is generated if either is true:
 
 Almost every change follows one loop:
 
-1. Edit the source file, in the GitHub web editor or a local copy.
-2. Commit it to `main` (upload via the web UI, or commit directly).
+1. Edit the source file, in a clone or in the GitHub web editor.
+2. Get it onto `main`: push it, merge a pull request, or commit in the web UI. Cloudflare deploys
+   the site from every push to `main` that carries no skip token.
 3. If the source feeds a generated file, run the **render-sync** workflow from the
    Actions tab. It re-renders from the committed source and, only if the pages drifted,
    opens one review PR.
@@ -61,17 +62,18 @@ folder drag, so upload `.gitignore`, `.well-known/`, and `.github/` files indivi
   or remove a card.
 - `../resume.md`: résumé content, rendered to `resume.html`.
 - `../README.md`: the readme, and the source of the colophon's shared prose.
-- `PIPELINE.md`, `ROADMAP.md`, `MAINTENANCE.md`: standalone docs, rendered into nothing.
-  (`HANDOFF.md` is a development scratchpad, not part of the published site.)
-- `siteconfig.py`: site identity, the `COVERAGE` coverage line, page descriptions, the
-  practice-area labels, and `PAGES`, the registry of top-level pages that drives the `/404`
-  link list and the sitemap's static URLs. One place for the copy and the page list that
-  appear across pages.
+- `../AGENTS.md`, `PIPELINE.md`, `ROADMAP.md`, `MAINTENANCE.md`, `LEGISLATION.md`, `MCP.md`:
+  standalone docs, rendered into nothing. (`HANDOFF.md` is a development scratchpad, not part of the
+  published site.)
+- `siteconfig.py`: site identity, the `COVERAGE` coverage line, page descriptions, the practice-area
+  labels, the pipeline's switches and limits, and `PAGES`, the registry of top-level pages that
+  drives the `/404` link list and the sitemap's static URLs. One place for the copy and the page
+  list that appear across pages.
 - `scripts/*.py`: the pipeline, the renderer, and the helpers.
 - `app.js`, `opinions.js`, `subscribe.js`, `base.css`, `service-worker.js`, `functions/*`:
   front end, the service worker, and the subscribe serverless function. Pages load the first
   four from their content-hashed copies under `a/` (see "Asset versioning" below), so after
-  editing one run `python3.13 scripts/check_site.py --fix` or render. `sw.js` is a
+  editing one run `python scripts/check_site.py --fix` or render. `sw.js` is a
   byte-identical copy of `service-worker.js`, never edited on its own.
 - Config and assets: `_headers`, `_redirects`, `wrangler.toml`, `robots.txt`, both
   manifests, `ruff.toml`, `lighthouserc.json`, `.gitignore`, `.lycheeignore`, the
@@ -110,20 +112,23 @@ folder drag, so upload `.gitignore`, `.well-known/`, and `.github/` files indivi
 
 ### Auto-written state, never hand-edit (committed on purpose, for transparency)
 
-`opinions_state.json`, `opinions_rejections.jsonl`, `opinions_pipeline_log.jsonl`,
-`treatment_state.json`, `status.json`, `scripts/golden_set.json`, `skill-authorities.json`,
-`skill_alert_state.json`, `model_watch_state.json`, `maintain_state.json` (maintenance's remembered
-golden verdicts), `watch_batches.json` (the Legislative & Regulatory
-Watch's carried batches; see docs/LEGISLATION.md), and `.github/keepalive.txt`. These are written by
-the pipeline and its tools.
+- The funnel and its audits: `opinions_state.json`, `opinions_pending_review.json`,
+  `opinions_rejections.jsonl`, `opinions_redraft.jsonl`, `opinions_pipeline_log.jsonl`,
+  `opinions_fable_review.jsonl`, `status.json`, `treatment_state.json`, `skill-authorities.json`,
+  `skill_alert_state.json`, `scripts/golden_set.json`.
+- The Legislative & Regulatory Watch: each watch's `*_state.json` and `*_log.jsonl`
+  (`legislation`, `regulations`, `courtrules`, `ethics`), `legislation_rejections.jsonl`,
+  `regulations_rejections.jsonl`, and `watch_batches.json` (its carried batches; see
+  LEGISLATION.md). The cards themselves (`legislation.json` and its three siblings) are edited on
+  the review PR, like `opinions.json`.
+- Upkeep: `model_watch_state.json`, `maintain_state.json` (maintenance's remembered golden verdicts;
+  created by the first real run), `link_suspects.json`, and `.github/keepalive.txt`.
 
 ### Not in the repo (gitignored, written at runtime)
 
-`digest_preview.html`, `alert_preview.html`, the `scripts/*_pr_body.md` files, and the
-workflow report/alert bodies (`scripts/court_drift.md`, `scripts/link_rot.md`,
-`scripts/heartbeat_alert.md`, `scripts/keepalive_alert.md`, `scripts/feed_check_alert.md`, `scripts/diagnosis.md`,
-`scripts/dep_review_comment.md`). These are dry-run previews and report bodies a workflow produces
-and consumes; they are never committed.
+The dry-run previews (`digest_preview.html`, `digest_legislation_preview.html`,
+`alert_preview.html`), and the pull-request, issue and report bodies the scripts write under
+`scripts/` for a workflow to post. `.gitignore` is the full list; none of them is ever committed.
 
 ## Common tasks
 
@@ -147,22 +152,24 @@ and consumes; they are never committed.
   `siteconfig.py` so the descriptions name it.
 - **Add a case by hand.** Commit its CourtListener URL or cluster id to `queue.txt`; the
   queue workflow picks it up.
-- **Bump a dependency (GitHub Action or Python).** Dependabot opens the PR. A patch or minor bump
-  auto-merges on green CI; a **major** bump is held for you, and `dep-review` posts an AI good-to-go/
-  caution note on it first — read that, then merge (or close) by hand.
-- **Tune the pipeline** (model ids, budgets, thresholds). These live in repository
-  Variables, documented in PIPELINE.md, not in the code.
+- **Bump a dependency (GitHub Action or Python).** Dependabot opens the PR; read the changelog and
+  merge (or close) it by hand. The design is that `automerge` takes a patch or minor bump on green CI
+  and `dep-review` notes a major one, but neither matches Dependabot's PRs today (see "The
+  workflows" below).
+- **Tune the pipeline.** Model ids live in the scripts (PIPELINE.md, "Changing a model"); switches,
+  limits and effort levels live in `scripts/siteconfig.py`. A few budgets can also be overridden by
+  a repository Variable (PIPELINE.md, "Tuning").
 - **Edit the stylesheet or a script, or replace a portrait** (`base.css`, `app.js`,
   `opinions.js`, `subscribe.js`, `devin-dark.avif`, `devin-dark.webp`, `devin-light.avif`,
   `devin-light.webp`). Edit or replace the source at `public/<name>`, keeping its name, then run
-  `python3.13 scripts/check_site.py --fix` (or `python3.13 scripts/render.py`), then commit the
+  `python scripts/check_site.py --fix` (or `python scripts/render.py`), then commit the
   source, the new `a/` copy, every page it restamped, and the deletion of the old `a/` copy
   together. A web-UI upload cannot delete a file, and `check_site` fails while the old copy
   remains, so from the web UI upload the source alone and let render-sync open the PR instead.
   Never rename or edit a file in `a/` by hand.
 - **Change the service worker.** Edit `public/service-worker.js`, bump its `CACHE` constant
-  if the strategy changed, run `python3.13 scripts/check_site.py --fix` (it copies the file
-  over `sw.js`), and upload both.
+  if the strategy changed, run `python scripts/check_site.py --fix` (it copies the file
+  over `sw.js`), and commit both.
 
 ## Asset versioning
 
@@ -202,8 +209,8 @@ new URL replaces an old `/sw.js` registration at the same scope. `public/sw.js` 
 byte-identical copy (check_site enforces it), so a browser whose registration still points at
 `/sw.js` keeps updating to the current worker. **`sw.js` can be deleted** once the old immutable
 edge entry for it has aged out, a year after it was cached, so not before December 2027. It can go
-sooner after a Cloudflare cache purge of `/sw.js`. When you delete it, point `ci.yml`'s
-`node --check public/sw.js` at `public/service-worker.js`, and drop `SW_LEGACY` from
+sooner after a Cloudflare cache purge of `/sw.js`. When you delete it, drop `ci.yml`'s
+`node --check public/sw.js`, and drop `SW_LEGACY` from
 `check_site.py`, `sw.js` from render's `_WORKERS`, and the `sw.js` assertion from
 `scripts/test_service_worker.mjs`.
 
@@ -261,24 +268,27 @@ Automatic, on a schedule:
 | Workflow | When | What it does |
 | --- | --- | --- |
 | opinions | every 4 hours | the funnel: scans CourtListener, auto-publishes clean cards straight to `main`, and routes held cases to a review PR |
-| treatment | every 6 hours | reverse citation sweep for adverse treatment of published cards |
 | maintain | daily | budget-gated upkeep: golden check (a recent pass is reused; a real run at least weekly), court check, feed-shape canary; plus the repo keepalive, in its own job that nothing gates |
 | render-sync | daily | re-renders pages from `opinions.json`; opens a PR if they drifted |
 | model-watch | daily | checks the Models API for a newer Claude model in a pinned tier; judges it once on the golden set at matched effort, posts the verdict to a tracking issue, and opens a bump PR when `MODEL_WATCH_TOKEN` is set |
 | heartbeat | daily | dead-man's-switch: opens a tracking issue if the funnel stalls (no scan in 48h) or stops finding cards (30d), or if the keepalive marker is older than 96h; the one alert that fires when runs stop |
-| automerge | every 6 hours | merges the verified-safe self-healing PRs (render-sync, and patch/minor dependabot bumps for GitHub Actions and Python deps) so they ship untended; holds major bumps and model-watch for a human |
-| dep-review | every 6 hours | posts a one-time AI good-to-go/caution note (Fable, via the 50%-priced Batch API) on each held major dependabot bump, scoped to how this repo uses the dep, from the PR's changelog. Advisory; merges nothing |
+| automerge | every 6 hours | meant to merge the verified-safe self-healing PRs (render-sync, and patch/minor dependabot bumps) so they ship untended. **As written it merges nothing**: its author checks never match the names `gh` reports (the workflow's own header says how), so every PR waits for you |
+| dep-review | every 6 hours | meant to post a one-time AI good-to-go/caution note (Fable, via the 50%-priced Batch API) on each major dependabot bump, scoped to how this repo uses the dep. Its author filter has the same mismatch as automerge's, so it finds no PR to review |
+| legislation | Sundays | the statute, regulation, court-rule and ethics watches; holds every card in one review PR (LEGISLATION.md) |
 | digest | Mondays | the weekly email digest, sent last in the cycle |
+| smell | Mondays | re-reads logged drop reasons and files suspect drops on a tracking issue (PIPELINE.md) |
 | lighthouse | Mondays | performance scores of the deployed site |
-| links | Mondays | link-rot check, gentle on CourtListener |
+| links | Mondays, plus a daily re-check | link-rot crawl, gentle on CourtListener; a daily run re-checks only the suspects |
+| watchdog | when another workflow finishes | files an issue for a run that died without reporting itself |
 
 On a push or pull request made by a person (ci only when it touches its watched paths:
 `scripts/`, `.github/workflows/`, `public/`, `opinions.json`, `functions/`, `requirements*.txt`,
-`.python-version`; ruff on every pull request and on pushes that touch `scripts/`):
+`.python-version`; ruff on a push that touches `scripts/`, or a pull request that touches `scripts/`,
+`ruff.toml` or its own workflow):
 
 | Workflow | What it does |
 | --- | --- |
-| ci | render idempotency and import checks for the pipeline and site |
+| ci | the test suites, import and reference checks, the site invariants (`check_site.py`) and render idempotency |
 | ruff | Python lint |
 
 The workflows' own commits do **not** trigger these. A push made with the default
@@ -301,7 +311,7 @@ Automatic, on a review-lane event (the held-case PR the funnel opens):
 | Workflow | What it does |
 | --- | --- |
 | review-veto | on a `/veto <id>` or `/decline <id>` comment on the review PR, drops that case from the bundle before you merge |
-| review-apply | when the review PR merges, applies the cases that remained to `main` and re-renders |
+| review-apply | when the review PR merges, applies the cases that remained to `main` and re-renders; closing it unmerged discards the batch |
 
 Run by hand, from the Actions tab:
 
@@ -310,8 +320,9 @@ Run by hand, from the Actions tab:
 | render-sync | after editing any source that feeds a generated page |
 | golden-check | after changing a prompt or adding cases to the regression set |
 | backfill | a one-off historical fill; leave dry_run checked the first time |
+| treatment | the reverse citation sweep for adverse treatment of published cards. Its cron is commented out; the workflow's header says what must hold before it comes back |
 | queue | runs when you commit a URL to `queue.txt` |
-| alert | an off-cadence email for a decision worth sending the day it lands |
+| alert | an off-cadence email for a decision worth sending the day it lands; also runs when a PR flagged `[instant-alert]` merges |
 
 ## Dormant mode
 
@@ -351,9 +362,9 @@ It is never a repo Variable: the value that runs is the value in review.
 - **A one-off paid run** is a dispatch with the `run_while_dormant` box ticked: the gate passes, and
   the job runs with `RUN_WHILE_DORMANT=1`, the only thing the backstop accepts. Every dispatchable
   gated workflow has the box. diagnose has none (it is not dispatchable).
-- **What keeps running**, all free: ci, ruff, CodeQL, render-sync (the rolling window, the footer
-  year, the `security.txt` renewal), automerge, links, lighthouse, the watchdog, review-veto and
-  review-apply, alert (by hand), Dependabot, and:
+- **What keeps running**, all free: ci, ruff, CodeQL (GitHub's default setup, not a file here),
+  render-sync (the rolling window, the footer year, the `security.txt` renewal), automerge, links,
+  lighthouse, the watchdog, review-veto and review-apply, alert (by hand), Dependabot, and:
   - **the keepalive**, maintain.yml's own `keepalive` job, which needs nothing and is gated by
     nothing. While dormant it is the only repository activity, and so the only thing stopping
     GitHub from disabling every scheduled workflow after 60 days.
@@ -414,13 +425,12 @@ It is never a repo Variable: the value that runs is the value in review.
 
 1. **Restore credit, with a spend limit.** Put this key in its own Console workspace with a monthly
    spend limit, so a runaway eval or backfill cannot drain the balance: about $150 for the catch-up
-   month, then about $75 a month as the code stood in December 2026, or about $40 once maintain's
-   golden check is memoized (docs/PIPELINE.md, "Cost"). Check the other keys while you are there.
-   CourtListener is on its free tier (5 requests a minute, 50 an hour, 125 a day, no membership) and
-   refuses anonymous REST requests, so the `COURTLISTENER_TOKEN` secret must be set; if the workflows
-   still read the `CL_PER_*` repository Variables, set them to 5/50/125 or delete them, or the pacer
-   aims above the real limits and runs into 429s. LegiScan was working in December 2026; Resend and
-   `MODEL_WATCH_TOKEN` had not been exercised.
+   month, then about $40 a month (docs/PIPELINE.md, "Cost"). Check the other keys while you are
+   there. CourtListener is on its free tier (5 requests a minute, 50 an hour, 125 a day, no
+   membership) and refuses anonymous REST requests, so the `COURTLISTENER_TOKEN` secret must be set.
+   The limits are `siteconfig.CL_PER_*`; no workflow reads a `CL_PER_*` repository Variable any
+   more. LegiScan was working in December 2026; Resend and `MODEL_WATCH_TOKEN` had not been
+   exercised.
 2. **Run model-watch's free check first**: dispatch model-watch without the box and read the run
    summary. It spends no credit, and it lists the newer models and any pin the API no longer serves
    (a retired pin breaks the first paid call). In December 2026 the pins were opus-5, sonnet-5 and
@@ -429,13 +439,12 @@ It is never a repo Variable: the value that runs is the value in review.
    summarize regression at matched effort) and sonnet-5-5 (a pass), so every candidate is unjudged.
    haiku-4-5 is the pin at risk: it is past its "not sooner than" date and can retire on 60 days'
    notice.
-3. **Judge the candidates on the golden set only once the requests are ready for them**: dispatch
-   model-watch with `run_while_dormant` after `update.EFFORT_DOCUMENTED` lists every candidate and
-   the Haiku requests' `max_tokens` leave room for thinking. Before that, a candidate the table does
-   not cover can run at its default effort (`medium` on the newest Opus, Sonnet and Haiku) against
-   an incumbent at `high`, and Haiku 5.5's thinking fills a 256-token screen, so the eval is paid
-   for and comes back unmatched or inconclusive. Budget about $7-10 once ready, $10-20 if run
-   before. Opus 5.6 needs 30-day data retention: an organization under zero data retention gets a
+3. **Judge the candidates on the golden set**: dispatch model-watch with `run_while_dormant`, about
+   $7-10. The requests are ready for the December 2026 candidates (PR #399:
+   `update.EFFORT_DOCUMENTED` lists them and the Haiku budgets leave room for thinking). If step 2
+   lists a newer model than those, add it to that table first; otherwise it can run at its default
+   effort against an incumbent at `high`, and the eval is paid for and comes back unmatched. Opus
+   5.6 needs 30-day data retention: an organization under zero data retention gets a
    400. The verdict issue closes itself when all pins are current; otherwise close #356 by hand once
    the new verdict is posted.
 4. **Run maintain with `run_while_dormant`** (about $1): the golden set on the current pins, the
@@ -502,9 +511,9 @@ It is never a repo Variable: the value that runs is the value in review.
 
 ## Things worth remembering
 
-- render-sync owns every generated page. Never hand-upload a single regenerated page in
-  isolation; it will drift from `opinions.json` or be overwritten on the next render. Let
-  render-sync produce them, or upload the source and all regenerated files together.
+- render owns every generated page. Never commit a single regenerated page in isolation; it will
+  drift from `opinions.json` or be overwritten on the next render. Let render-sync produce them, or
+  commit the source and all regenerated files together.
 - The `o/*.html` permalinks, the `areas/*.json` slices and the `a/` asset copies are fully
   managed by render, which creates, updates, and deletes them. Do not add or remove them by hand.
 - Internal links use extensionless clean URLs (`/archive`, `/o/<cluster_id>`), which
@@ -547,11 +556,12 @@ It is never a repo Variable: the value that runs is the value in review.
   diagnose and dep_review: `high` everywhere except the Haiku screens, which ask for `low` and send
   none to Haiku 4.5, which rejects the parameter; the `low` takes effect on a Haiku 5.5 repin). Each
   builder attaches it through `update.with_effort`, and `test_effort` fails on a request body that
-  does not. It is sent as `output_config.effort`, and only to a model whose support is confirmed: by the documented rule (`update.EFFORT_DOCUMENTED`) when it
-  covers the model, else by the Models API's `capabilities.effort`. A model neither confirms (a
-  newer generation the docs predate, with no capabilities reported) is sent none, and the run
-  logs that its comparison may be unmatched. It is explicit so a model bump changes the model and
-  nothing else: a new generation can default to a different effort.
+  does not. It is sent as `output_config.effort`, and only to a model whose support is confirmed: by
+  the documented rule (`update.EFFORT_DOCUMENTED`) when it covers the model, else by the Models API's
+  `capabilities.effort`. A model neither confirms (a newer generation the docs predate, with no
+  capabilities reported) is sent none, and the run logs that its comparison may be unmatched. It is
+  explicit so a model bump changes the model and nothing else: a new generation can default to a
+  different effort.
 - `model-watch` evaluates a candidate once. Its golden verdict is remembered in
   `model_watch_state.json` (committed straight to main by the workflow; that push uses the
   default token, so it starts no workflow and triggers no CI run) under a key over the
@@ -567,27 +577,32 @@ It is never a repo Variable: the value that runs is the value in review.
   `maintain_state.json` (committed straight to main by the workflow, with a skip token, since it is
   bookkeeping outside `public/`). A remembered **pass** under the same key is reused with no model
   calls; maintenance used to run the whole set every day for the same answer, by the December 2026
-  estimate the largest line of a normal month. A real run happens when the key changes (a model, prompt, effort or golden-set change), when the
-  last real run regressed (a regression is never reused, so it is re-checked daily until fixed),
-  and once the pass is `siteconfig.GOLDEN_CANARY_DAYS` old (7): the weekly canary, which catches
-  what the key cannot see, the same model id answering differently. `0` runs it every day;
-  `OPINIONS_GOLDEN_CANARY_DAYS` overrides one run; delete the file to force a real run. The run
-  summary says whether the check ran or was remembered.
+  estimate the largest line of a normal month. A real run happens when the key changes (a model,
+  prompt, effort or golden-set change), when the last real run regressed (a regression is never
+  reused, so it is re-checked daily until fixed), and once the pass is
+  `siteconfig.GOLDEN_CANARY_DAYS` old (7): the weekly canary, which catches what the key cannot see,
+  the same model id answering differently. `0` runs it every day; `OPINIONS_GOLDEN_CANARY_DAYS`
+  overrides one run; delete the file to force a real run. The run summary says whether the check ran
+  or was remembered.
 - `model-watch` needs a `MODEL_WATCH_TOKEN` secret only to open its PR: a fine-grained PAT
   scoped to this repo with Contents and Pull requests set to write. Workflows scope is no longer
   needed (a bump no longer edits `.github/workflows/`) and should be revoked. Without the token
   the daily check, the golden-set eval and the tracking issue still run; only the PR is skipped.
-- The self-healing PRs merge themselves, so the fix ships without you. The `automerge` workflow
-  merges a **render-sync** PR only after re-verifying it is a faithful re-render (data untouched,
-  only `public/` changed, and re-rendering the PR head yields no further diff), and a **dependabot**
-  bump (a GitHub Actions pin or a Python dependency) only when its CI checks are all green — but
-  **patch and minor only**. A **major** dependabot bump is held for you: CI here is hermetic and
-  never runs the risky runtime paths (pypdf on real PDFs), so green CI does not prove a major bump
-  safe. It fails closed: a bump whose major it cannot parse as unchanged (an odd title, a grouped
-  update) is held too. **model-watch is likewise never auto-merged** — it changes the model that
-  writes the legal cards, and CI never runs that model, so you review and merge those by hand. To
-  pause all auto-merging, disable the `automerge` workflow in the Actions tab.
-- Held major dependabot bumps get an AI second opinion. `dep-review` (a scheduled poll, like
+- `automerge` is built so the self-healing PRs merge themselves, but as written it merges nothing:
+  its author checks compare `github-actions[bot]` and `dependabot[bot]`, and `gh` reports
+  `app/github-actions` and `app/dependabot`. Until that is changed (the owner's call, since it turns
+  on unattended merges), merge them by hand. What it would do: merge a **render-sync** PR only after
+  re-verifying it is a faithful re-render (data untouched, only `public/` changed, and re-rendering
+  the PR head yields no further diff), and a **dependabot** bump (a GitHub Actions pin or a Python
+  dependency) only when its CI checks are all green — but **patch and minor only**. A **major**
+  dependabot bump is held for you: CI here is hermetic and never runs the risky runtime paths (pypdf
+  on real PDFs), so green CI does not prove a major bump safe. It fails closed: a bump whose major
+  it cannot parse as unchanged (an odd title, a grouped update) is held too. **model-watch is
+  likewise never auto-merged** — it changes the model that writes the legal cards, and CI never runs
+  that model, so you review and merge those by hand. To pause all auto-merging once it works,
+  disable the `automerge` workflow in the Actions tab.
+- `dep-review` is meant to give major dependabot bumps an AI second opinion. Its author filter has
+  the same mismatch, so it has not reviewed one yet. As designed, it (a scheduled poll, like
   automerge) posts one comment per major-bump PR — good-to-go, caution, or hold — reasoning over the
   changelog in the PR body against a note of how this repo actually uses that dependency
   (`scripts/dep_review.py`, `DEP_USAGE`). It is advisory and merges nothing; a broken run posts
@@ -597,35 +612,35 @@ It is never a repo Variable: the value that runs is the value in review.
   on (it was a repo Variable, off unless set; the workflow no longer passes one). A batched guard is
   one grounded attempt without the synchronous majority re-asks, so a single grounded flag stands
   where the synchronous path would have asked again (it leans toward surfacing a flag, though one
-  read can also clear a card a majority would have flagged), and no unread card is stamped clean.
-  A rejected key or an empty balance on the batch submit fails the run, as the synchronous path does.
-  `MAINTAIN_BATCH=0` in the environment makes a local run synchronous. The trade is
-  latency: the run polls for the batch
-  (usually minutes), capped by the matching `*_BATCH_SEC` budget (`diagnose`/`dep-review` 480s;
-  `maintain` 1200s as the workflow sets it, 900s locally, which must stay under the 30-min job); a slow batch just posts nothing / defers
-  the slice that run (best-effort). `backfill` batches too, but stays opt-in (`BACKFILL_BATCH`) since
-  it's a manual one-off. The **daily funnel batches its tier-3 Opus summarizer too** (`OPINIONS_BATCH`,
-  on by default): the candidates that pass triage are drafted as one job after the loop instead of a
+  read can also clear a card a majority would have flagged), and no unread card is stamped clean. A
+  rejected key or an empty balance on the batch submit fails the run, as the synchronous path does.
+  `MAINTAIN_BATCH=0` in the environment makes a local run synchronous. The trade is latency: the run
+  polls for the batch (usually minutes), capped by the matching `*_BATCH_SEC` budget
+  (`diagnose`/`dep-review` 480s; `maintain` 1200s as the workflow sets it, 900s locally, which must
+  stay under the 30-min job); a slow batch just posts nothing / defers the slice that run
+  (best-effort). `backfill` batches too, but stays opt-in (`BACKFILL_BATCH`) since it's a manual
+  one-off. The **daily funnel batches its tier-3 Opus summarizer too** (`OPINIONS_BATCH`, on by
+  default): the candidates that pass triage are drafted as one job after the loop instead of a
   synchronous Opus call each — the biggest single AI saving here. Screen/pretriage/triage and the
   treatment escalation stay synchronous, so discovery and routing are unchanged; the trade is that a
   new card may publish up to a run later if a draft batch is slow (it defers to the next run, capped
   by `OPINIONS_SUMMARIZE_BATCH_SEC`, 1500s; the late batch is carried in `opinions_state.json`
-  `pending_batches` and collected by cluster id, see docs/PIPELINE.md, "Message Batches"). Set `OPINIONS_BATCH=0` for the synchronous funnel — the
-  instant rollback if a run ever looks wrong. The **`treatment` sweep batches too** by default
-  (`TREATMENT_BATCH`, `=0` for sync): each card's citer classifications go through one job, and a
-  failed/slow batch defers that card's citers *and* leaves it not-fully-swept, so its history is
-  re-searched next run rather than silently skipped. An *individual* citer that fails classification
-  (a bad model read, unparseable output, or a per-result batch error — below the breaker, with no
-  global stop) no longer blocks the card: it's marked fully-swept, but that one citer is recorded in
-  `treatment_state.json` under the card's `pending` list and re-fetched + re-classified next run even
-  on the narrow incremental window, so an old citer can't be stranded by the sweep completing. After
-  `TREATMENT_PENDING_TRIES` (default 4) failed runs it's given up — marked seen so it stops recurring,
-  and surfaced in the sweep PR ("CHECK MANUALLY") for a human, never silently dropped.
-  `diagnose` / `dep-review` are pinned to Fable in `scripts/diagnose.py` and
-  `scripts/dep_review.py`; change the pin there if you ever want to trade quality for a still-lower
-  price (`DIAGNOSE_MODEL` / `DEP_REVIEW_MODEL` in the environment override one run). They are
-  deliberately outside `model_watch.PIN_FILES`: Fable is a tier above Opus that the watch reports
-  and never auto-proposes, so a funnel bump leaves them alone.
+  `pending_batches` and collected by cluster id, see docs/PIPELINE.md, "Message Batches"). Set
+  `OPINIONS_BATCH=0` for the synchronous funnel — the instant rollback if a run ever looks wrong.
+  The **`treatment` sweep batches too** by default (`TREATMENT_BATCH`, `=0` for sync): each card's
+  citer classifications go through one job, and a failed/slow batch defers that card's citers *and*
+  leaves it not-fully-swept, so its history is re-searched next run rather than silently skipped. An
+  *individual* citer that fails classification (a bad model read, unparseable output, or a
+  per-result batch error — below the breaker, with no global stop) no longer blocks the card: it's
+  marked fully-swept, but that one citer is recorded in `treatment_state.json` under the card's
+  `pending` list and re-fetched + re-classified next run even on the narrow incremental window, so
+  an old citer can't be stranded by the sweep completing. After `TREATMENT_PENDING_TRIES` (default
+  4) failed runs it's given up — marked seen so it stops recurring, and surfaced in the sweep PR
+  ("CHECK MANUALLY") for a human, never silently dropped. `diagnose` / `dep-review` are pinned to
+  Fable in `scripts/diagnose.py` and `scripts/dep_review.py`; change the pin there if you ever want
+  to trade quality for a still-lower price (`DIAGNOSE_MODEL` / `DEP_REVIEW_MODEL` in the environment
+  override one run). They are deliberately outside `model_watch.PIN_FILES`: Fable is a tier above
+  Opus that the watch reports and never auto-proposes, so a funnel bump leaves them alone.
 - `heartbeat` also checks, as a **separate** signal with its own issue, how old
   `skill-authorities.json` is (`siteconfig.SKILL_MANIFEST_MAX_AGE_DAYS`, default 90 days). That
   manifest is alert-out's join key and is generated from a skill tree no workflow can see, so it
@@ -656,12 +671,12 @@ It is never a repo Variable: the value that runs is the value in review.
   `api.github.com` outage is invisible to readers. What an outage threatens is the automation,
   in two specific places, and both are now bounded rather than instant:
   - *Losing a run's work at the last step.* Every workflow that writes main does it through
-    `scripts/push_main.sh`. That script now tells a collision (another run landed first —
-    rebase and retry within seconds) apart from a sick remote (retry on 15/30/60/120/240s,
-    about ten minutes). A failed `git fetch` counts as the sick-remote case, not as a rebase
-    conflict, because during an outage the fetch is usually what fails first. If it still
-    gives up, the run log says so explicitly and the work needs re-dispatching — nothing is
-    force-pushed and nothing is silently dropped.
+    `scripts/push_main.sh`, except legislation.yml's bookkeeping push, which retries once on its
+    own. That script now tells a collision (another run landed first — rebase and retry within
+    seconds) apart from a sick remote (retry on 15/30/60/120/240s, about eight minutes). A failed
+    `git fetch` counts as the sick-remote case, not as a rebase conflict, because during an outage
+    the fetch is usually what fails first. If it still gives up, the run log says so explicitly and
+    the work needs re-dispatching — nothing is force-pushed and nothing is silently dropped.
   - *Losing the alert about the failure.* Tracking issues are this repo's only notification
     channel, and a degraded `api.github.com` used to make the alert about a broken run the
     thing that broke. Every `gh issue` call now goes through `scripts/gh_retry.sh`, which

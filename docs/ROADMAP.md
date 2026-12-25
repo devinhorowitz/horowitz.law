@@ -68,8 +68,9 @@ The bulk of the original Phases 0 through 4, plus everything since:
   of `?v=` query tokens that Pages ignored; no `?v=` token remains on any page, and the 30-day image
   rules are gone. The service worker moved to `/service-worker.js`, out from under the
   edge-cached `/sw.js` (MAINTENANCE.md, "Asset versioning").
-- **Treatment subsystem.** Forward escalation in the funnel plus the reverse sweep (every 6 hours),
-  both recording through `treatment_core.py`; the machine only ever raises a card to caution.
+- **Treatment subsystem.** Forward escalation in the funnel plus the reverse sweep (run by hand
+  while its schedule is paused), both recording through `treatment_core.py`; the machine only ever
+  raises a card to caution.
 - **Florida and Alabama, supplementary.** The registry's second and third jurisdictions ride
   the feed as "also pulled," same areas, lighter touch, the site still named for Georgia.
   Not yet curated-full and not yet per-state-subscribed (see the last section).
@@ -78,7 +79,8 @@ The bulk of the original Phases 0 through 4, plus everything since:
   `skill_alert.py` puts the case authorities on the triage watch-list; a confirmed adverse
   treatment is recorded in `skill_alert_state.json` and routed back to the relying skills.
 - **Supply-chain hardening.** Every networked workflow runs under Harden-Runner block mode,
-  declaring the hosts it may reach; Dependabot behind it.
+  declaring the hosts it may reach (the link and Lighthouse checks, which crawl the open web, run in
+  audit mode); Dependabot behind it.
 - **Drip-in generation.** `render.py` publishes `/areas/<area>.json` and an index, a
   deterministic per-area extract of `opinions.json`. The source half of the integration
   below.

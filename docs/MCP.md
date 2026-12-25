@@ -114,9 +114,10 @@ The accepted cost is a Cloudflare build per scan, roughly 5/day. CI is untouched
 
 ## Use the apex host, not the `pages.dev` alias
 
-`functions/_middleware.js` 301s `horowitz-law.pages.dev` onto the apex, preserving path and query, on the routes `public/_routes.json` sends to Functions (`/mcp` and `/api/subscribe`).
+`functions/_middleware.js` 301s `horowitz-law.pages.dev` onto the apex, preserving path and query, on
+the routes `public/_routes.json` sends to Functions (`/mcp` and `/api/subscribe`).
 That is right for the human site, but a 301 is where many HTTP clients turn a `POST` into a `GET`,
-and this endpoint is POST-only. Point clients at **`https://horowitz.law/mcp`**. Hashed preview
+and the tools answer only a POST. Point clients at **`https://horowitz.law/mcp`**. Hashed preview
 deployments (`<hash>.horowitz-law.pages.dev`) are not redirected, so they work for review as-is.
 
 ## A GET for an event stream gets a 405
@@ -148,13 +149,13 @@ are supported via `response_format` (`json` default, `markdown` for human readin
 server feeds verification; it does not substitute for it.
 
 **"Not flagged" is not a clearance.** `hlaw_check_authorities` says so in every unflagged result and
-again in the tool description. The feed tracks its own ~113 curated cards and its treatment sweep is
-incomplete (1 card flagged today), so an unflagged case has simply not been flagged *here*. A tool
-that implied clearance it had not earned would be the same failure as a confident drop reason — and
-a mutation test pins the disclaimer so it cannot be dropped.
+again in the tool description. The feed tracks only its own curated cards (127 in December 2026) and
+its treatment sweep is incomplete (1 card flagged), so an unflagged case has simply not been flagged
+*here*. A tool that implied clearance it had not earned would be the same failure as a confident
+drop reason — and a mutation test pins the disclaimer so it cannot be dropped.
 
-The per-area denominator rides along for the same reason: `negsec` and `badfaith` hold 4 cards each,
-and an answer drawn from 4 cards without saying so is misleading.
+The per-area denominator rides along for the same reason: `negsec` holds 4 cards and `badfaith` 5
+(December 2026), and an answer drawn from 4 cards without saying so is misleading.
 
 ## How it is built and deployed
 
@@ -175,8 +176,8 @@ rather than stranding the file — which is exactly what happened while building
 
 ## Tests
 
-- `scripts/test_mcp_feed.py` — 37 checks on the feed builder
-- `scripts/test_mcp.mjs` — 38 checks on the server (`node --test`, no dependencies)
+- `scripts/test_mcp_feed.py` — the feed builder
+- `scripts/test_mcp.mjs` — the server (`node --test`, no dependencies)
 
 Both run in CI, glob-derived so a new `test_*.mjs` is picked up without editing a hand list.
 
