@@ -15,4 +15,4 @@
 # including the pin below, covers all of them, and the funnel uses only pypdf's stable
 # PdfReader/.pages/.extract_text API (update.py), which test_pypdf_real.py exercises on the
 # pinned version. Dependabot tracks every release; there is no major cap.
-pypdf==7.4.0
+pypdf==7.4.2
