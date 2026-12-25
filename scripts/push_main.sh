@@ -3,7 +3,7 @@
 #
 # Several workflows write main from independent concurrency groups (the 4-hourly
 # funnel, the review-apply on a PR merge, the daily maintenance keepalive, the
-# golden-set build). GitHub does not serialize across concurrency groups, so two
+# golden-set build, the bookkeeping commits). GitHub does not serialize across concurrency groups, so two
 # of them pushing in the same window means the second push is rejected
 # non-fast-forward -- and, with a plain `git push`, that run's committed work is
 # lost. This helper rebases the local commit(s) onto the freshly fetched main and
@@ -25,7 +25,7 @@
 # So the two are told apart by what git says. A rejection ("non-fast-forward",
 # "fetch first", "stale info") means somebody beat us there: retry fast, up to
 # PUSH_MAIN_TRIES. Anything else means the remote is not healthy, so back off
-# geometrically up to PUSH_MAIN_OUTAGE_TRIES, which by default rides out roughly ten
+# geometrically up to PUSH_MAIN_OUTAGE_TRIES, which by default rides out roughly eight
 # minutes rather than thirty seconds.
 #
 # THE FETCH IS PART OF THE OUTAGE PATH, NOT THE CONFLICT PATH.

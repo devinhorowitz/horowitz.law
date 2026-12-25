@@ -188,6 +188,7 @@ jobs:
           title="Link checker found broken links"
           num=$(bash scripts/gh_retry.sh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title $title" --json number --jq '.[0].number // empty' 2>/dev/null || echo "")
           echo "number=$num" >> "$GITHUB_OUTPUT"
+
       - name: Open or update the broken-links issue
         if: steps.confirm.outputs.confirmed != '0'
         uses: peter-evans/create-issue-from-file@317443de07254248210a7c9e4ecd6633ed4822fa # v6.1.0

@@ -70,8 +70,6 @@ jobs:
           fi
 
       - name: Delete the resolved review branch
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           git push origin --delete bot/opinions-review 2>/dev/null || echo "branch already gone"
 

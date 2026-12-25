@@ -66,7 +66,7 @@ jobs:
     timeout-minutes: 45     # watchdog: bound a stuck run well under GitHub's 6h cap
     steps:
       # Supply-chain hardening (block mode).
-      # Funnel egress, same eight as opinions:
+      # Funnel egress, opinions.yml's hosts minus the Supreme Court of Georgia's site:
       #   api.anthropic.com / status.claude.com  triage+summary calls and the outage preflight.
       #   www.courtlistener.com / storage.courtlistener.com  cluster resolve, REST, PDF text.
       #   pypi.org / files.pythonhosted.org  the pypdf install.
@@ -115,10 +115,6 @@ jobs:
           QUEUE_RESOLVE_ONLY: ${{ inputs.resolve_only && '1' || '' }}
         run: python scripts/queue_cases.py
 
-      # In dry_run / resolve_only the script writes nothing, so this finds no changes
-      # and opens no PR. Otherwise it opens or updates one PR with the run report as the
-      # body, the new card(s) in opinions.json, the re-rendered html/xml, and the drained
-      # queue.txt. Confirm the latest tag at github.com/peter-evans/create-pull-request.
       # The drop-reason audit verdicts this run established go STRAIGHT TO MAIN, not through
       # the editorial PR, exactly as smell.yml commits the same file. They are bookkeeping: they
       # record that a human-grade read happened, and nothing about them needs an editor's eye.
@@ -165,9 +161,14 @@ jobs:
       # Runs on the screen step's success whatever the record step did. With no condition it took
       # an implicit success(), so a failed verdict push threw away the PR as well -- and with it the
       # queue drain and the card, which do not depend on the verdicts at all.
+      #
+      # In dry_run / resolve_only the script writes nothing, so this finds no changes
+      # and opens no PR. Otherwise it opens or updates one PR with the run report as the
+      # body, the new card(s) in opinions.json, the re-rendered html/xml, and the drained
+      # queue.txt.
       - name: Open pull request
         if: always() && steps.screen.outcome == 'success'
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           branch: bot/opinions-queue
           title: 'Georgia Appellate Watch: queued case(s)'
@@ -207,6 +208,7 @@ jobs:
             public/stats.html
             public/subscribe.html
             public/follow.html
+
       # Surfaces a broken run instead of letting it fail silently: comments on the one
       # open tracking issue, or opens it the first time, so repeated failures collect
       # on a single issue rather than spamming new ones.

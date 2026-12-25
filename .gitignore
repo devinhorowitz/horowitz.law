@@ -2,9 +2,9 @@
 # Python bytecode
 __pycache__/
 *.py[cod]
- 
-# Pipeline run artifacts: written at runtime by scripts/update.py and
-# scripts/backfill.py as the pull-request body, never committed.
+
+# Pipeline run artifacts: the pull-request, issue and report bodies the scripts
+# write at runtime, never committed.
 # (CI also gates commits with an explicit add-paths list.)
 scripts/pr_body.md
 scripts/pr_body_auto.md
@@ -16,32 +16,32 @@ scripts/treatment_pr_body.md
 scripts/pr_body_legislation.md
 scripts/pr_body_regulations.md
 scripts/pr_body_courtrules.md
+scripts/pr_body_ethics.md
 scripts/pr_body_legreg.md
 scripts/queue_cases_pr_body.md
 scripts/queue_audit_stamps.json
-scripts/assess_precedential_pr_body.md
 scripts/heartbeat_alert.md
+scripts/skill_manifest_alert.md
 scripts/keepalive_alert.md
 scripts/feed_check_alert.md
 scripts/diagnosis.md
 scripts/dep_review_comment.md
 scripts/smell_suspects.md
- 
+
 # OS and editor cruft
 .DS_Store
 Thumbs.db
 *~
 .vscode/
 .idea/
- 
+
 # Digest dry-run preview, written locally by scripts/digest.py; never committed.
 digest_preview.html
 digest_legislation_preview.html
 alert_preview.html
- 
+
 # Local secrets and Cloudflare dev files (never committed; secrets live in the
 # Pages dashboard and GitHub Actions secrets, not in the repo).
 .env
 .dev.vars
 .wrangler/
- 

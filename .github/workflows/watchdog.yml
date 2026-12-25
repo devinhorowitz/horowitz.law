@@ -2,7 +2,7 @@ name: Run watchdog
 
 # Reports the failures that cannot report themselves.
 #
-# Every unattended workflow here ends with a `Report a failed run` step guarded by
+# Most unattended workflows here end with a `Report a failed run` step guarded by
 # `if: failure()`. That covers a script crashing. It does NOT cover the runner dying: an
 # `if: failure()` step runs ON the runner, so when the hosted VM is reclaimed mid-job the
 # reporting step is marked `skipped` and nothing is filed. That happened to the weekly

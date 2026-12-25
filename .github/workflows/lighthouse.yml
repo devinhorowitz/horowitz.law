@@ -28,12 +28,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22   # 20 is past its maintenance EOL; 22 is the current LTS
+          node-version: 22   # maintenance LTS until 2027-04-30; move to a newer LTS before then
       - name: Lighthouse CI
         uses: treosh/lighthouse-ci-action@f7e634c1119b73c70851271c2182a2be93d762a1 # v13.8.0
         with:
           configPath: ./lighthouserc.json
           temporaryPublicStorage: true
+
       # Open ONE tracking issue and comment on it on subsequent failures, rather than a fresh
       # issue every Monday -- unattended, a `gh issue create` on a weekly cron piles up dozens of
       # duplicates for a single unfixed regression. Dedup by exact title (same pattern as heartbeat).
@@ -51,6 +52,7 @@ jobs:
             bash scripts/gh_retry.sh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
               --label automated --label perf --body "$body" || true
           fi
+
       # Symmetric with the step above: when a later run passes its (error-level) assertions, close the
       # regression issue so a fixed -- or transiently flaky -- score does not leave a stale issue open
       # on an unattended deployment. Performance is warn-only now (see lighthouserc.json), so this

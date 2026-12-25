@@ -1,7 +1,7 @@
 name: Georgia Appellate Watch render sync
 
 # Safety net for the rendered pages. opinions.json is the source of truth; the
-# pages (opinions.html, archive.html, opinions.xml) are generated from it by
+# pages and feeds (opinions.html, archive.html, opinions.xml and the rest) are generated from it by
 # scripts/render.py and are supposed to stay in lockstep. They can fall out of
 # sync two ways: a page uploaded by hand from a working copy whose opinions.json
 # was behind main (which silently reverts whatever cards the pipeline added in the
@@ -40,7 +40,7 @@ jobs:
       #                   if: failure()), so a clean no-diff run never reaches them, but
       #                   normal runs do. The job's pull-requests/issues:write scopes exist
       #                   for exactly these two REST paths.
-      # setup-python uses the runner's cached 3.12 here, so it fetches nothing. The
+      # setup-python uses the runner's cached interpreter, so it normally fetches nothing. The
       #   *.githubusercontent hosts are pre-added to cover an image that ever lacks it:
       #   raw.* serves the versions manifest and release-assets.* serves the tarball
       #   (github.com 302s there; GitHub moved release assets off objects.* in April 2025).
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
-      # Re-render the three output files from the committed opinions.json. Pure standard
+      # Re-render every generated file (render.OUTPUT_PATHS) from the committed sources. Pure standard
       # library, no API keys and no network, so this is cheap and safe to run often.
       # render() is deterministic: on a repo whose pages already match opinions.json this
       # changes nothing, so the PR step below then opens nothing.
@@ -70,11 +70,10 @@ jobs:
       # If, and only if, the committed pages had drifted from what render() produces, there
       # are now changes to stage and this opens (or updates) a single review PR. opinions.json
       # is read-only here and is never staged, so this can only correct the rendered output,
-      # never the data. Confirm the latest tag at github.com/peter-evans/create-pull-request
-      # before pinning.
+      # never the data.
       - name: Open a render-sync PR if the pages drifted
         id: pr
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           branch: bot/opinions-render
           title: 'Georgia Appellate Watch: re-render pages from opinions.json'
@@ -91,10 +90,9 @@ jobs:
             `opinions.json` is not touched by this workflow.
           labels: opinions, automated, render
           delete-branch: true
-          # The three generated pages, plus the files render.py now also keeps
-          # current: sitemap lastmod for the pages it owns, and the footer year
-          # on the static pages (which only ever changes on the Jan 1 rollover,
-          # so this daily net carries that PR).
+          # Exactly render.OUTPUT_PATHS (check_site.py holds the two in step): every file
+          # render.py writes, including the footer year on the static pages, which only ever
+          # changes on the Jan 1 rollover, so this daily net carries that PR.
           add-paths: |
             public/opinions.html
             public/archive.html

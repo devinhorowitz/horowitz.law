@@ -1,8 +1,7 @@
 version: 2
-# Keep the GitHub Actions used by the workflows (checkout, setup-python,
-# create-pull-request, upload-artifact) current. Dependabot opens a PR when a new
-# version is released, so the actions stay patched without hand-pinning a SHA that
-# would otherwise go stale. Action updates are infrequent, so this is low PR volume.
+# Keep the SHA-pinned GitHub Actions the workflows use current. Dependabot opens a PR
+# that moves the SHA and its version comment when a new version is released, so no pin
+# goes stale by hand. Action updates are infrequent, so this is low PR volume.
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -15,11 +14,10 @@ updates:
 
   # Python deps pinned in requirements.txt / requirements-ci.txt (pypdf, pyyaml). pypdf parses
   # untrusted court PDFs inside jobs holding secrets, so keeping it patched is a security concern,
-  # not just hygiene. Dependabot opens a PR on each release. It is NOT CI-gated: ci.yml's path
-  # filter excludes requirements*.txt, so only ruff, CodeQL and the Cloudflare preview check it,
-  # and automerge.yml's gate (`gh pr checks`, which counts NEUTRAL as passing) is weaker than green
-  # CI. Review a pip bump before merging. No major-version cap: the 5.x line is EOL for security fixes (several DoS advisories
-  # are 6.x-only), so pypdf tracks the latest 6.x and beyond.
+  # not just hygiene. Dependabot opens a PR on each release, and ci.yml runs on it (its path filter
+  # includes requirements*.txt), but CI never reads a real court PDF, so review a pip bump before
+  # merging. No major-version cap: old lines stop getting security fixes, so pypdf tracks the
+  # latest release.
   - package-ecosystem: "pip"
     directory: "/"
     schedule:

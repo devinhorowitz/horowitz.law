@@ -8,9 +8,8 @@ name: CI
 # scheduled run: a syntax error or broken import; a mis-uploaded filename
 # (e.g. "cl rate.py" with a space, also caught by check_site); a CSP hash
 # that no longer matches the inline script; a stale or missing hashed asset copy under
-# public/a/; a
-# malformed feed or sitemap; and a hand-edited generated page that drifted
-# from what render.py produces.
+# public/a/; a malformed feed or sitemap; and a hand-edited generated page that
+# drifted from what render.py produces.
 on:
   push:
     paths:
@@ -65,7 +64,7 @@ jobs:
         with:
           # Full history, for one reason: the render-idempotency check below needs the date the
           # committed pages were RENDERED, and the only record of that is the commit that wrote
-          # them. A shallow clone has no such commit. ~1400 commits, so this costs a second.
+          # them. A shallow clone has no such commit. The repo is small, so this costs a second.
           fetch-depth: 0
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

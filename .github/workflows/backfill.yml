@@ -152,7 +152,7 @@ jobs:
       # no PR. In a real run it opens or updates one PR with the recall report as
       # the body and the grown opinions.json plus re-rendered html/xml.
       - name: Open pull request
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           branch: bot/opinions-backfill
           title: "${{ inputs.sweep && 'Georgia Appellate Watch: backfill (windowed sweep)' || 'Georgia Appellate Watch: backfill (skill seed)' }}"
@@ -186,6 +186,7 @@ jobs:
             public/stats.html
             public/subscribe.html
             public/follow.html
+
       - name: Report a failed run
         if: failure()
         env:

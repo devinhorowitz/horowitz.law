@@ -1,19 +1,18 @@
 name: Georgia Appellate Watch treatment sweep
 
-# Reverse citation sweep. Short runs every few hours rather than one long weekly
-# sweep -- see the cron note below. Leave dry_run checked the
-# first time to preview the citing opinions and any flags in the run log without
-# writing anything or opening a PR; uncheck it to write.
+# Reverse citation sweep, built for short resumable runs. Dispatch only for now -- see PAUSED
+# below. Leave dry_run checked the first time to preview the citing opinions and any flags in
+# the run log without writing anything or opening a PR; uncheck it to write.
 on:
   # PAUSED: the schedule below is commented out, so the sweep runs only on manual dispatch.
-  # Until the court filter is fixed it has only ever searched ONE court: treatment.py sent the
-  # scope courts as repeated court= parameters and CourtListener keeps only the last, so every
-  # run searched scotus, then fla, then alacivapp -- never Georgia or the 11th Cir. -- and
-  # reported 'No new adverse treatment' while spending about 128 of the shared 250/day
-  # CourtListener calls. Re-enable the cron only after all three: the court-filter fix lands;
-  # the sweep's state persistence (progress only reaches main through a PR nobody merges) and
-  # card rotation are fixed; and a full re-crawl budget for every card is approved, since
-  # every card's full:true was earned on a blind crawl and must be re-swept.
+  # Every scheduled run searched ONE court: treatment.py sent the scope courts as repeated
+  # court= parameters and CourtListener keeps only the last, so each run searched scotus, then
+  # fla, then alacivapp -- never Georgia or the 11th Cir. -- and reported 'No new adverse
+  # treatment' while spending about 128 of the then 250/day CourtListener calls. The filter is
+  # fixed (treatment.citing_url sends one space-separated value). Re-enable the cron only after
+  # both of the rest: the sweep's state persistence (progress only reaches main through a PR
+  # nobody merges) and card rotation are fixed; and a full re-crawl budget for every card is
+  # approved, since every card's full:true was earned on a blind crawl and must be re-swept.
   #
   # schedule:
   #   Was a single weekly run (Saturdays 13:17) with a 5-hour budget. That run spent most of
@@ -70,7 +69,7 @@ jobs:
     timeout-minutes: 25       # a short run now; the old 350 backstopped a 5-hour budget
     steps:
       # Supply-chain hardening (block mode).
-      # Funnel egress, same eight as opinions:
+      # Funnel egress, opinions.yml's hosts minus the Supreme Court of Georgia's site:
       #   api.anthropic.com / status.claude.com  the treatment classifier and the outage preflight.
       #   www.courtlistener.com / storage.courtlistener.com  citation search, REST, citing-opinion text.
       #   pypi.org / files.pythonhosted.org  the pypdf install.
@@ -131,7 +130,7 @@ jobs:
       # (opinions.json + re-rendered html/xml), the sweep progress (treatment_state.json),
       # and the run report as the body.
       - name: Open pull request
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           branch: bot/opinions-treatment
           title: 'Georgia Appellate Watch: treatment sweep'
@@ -176,6 +175,7 @@ jobs:
             public/stats.html
             public/subscribe.html
             public/follow.html
+
       # Surfaces a broken run instead of letting it fail silently: comments on the one
       # open tracking issue, or opens it the first time, so repeated failures collect
       # on a single issue rather than spamming new ones.

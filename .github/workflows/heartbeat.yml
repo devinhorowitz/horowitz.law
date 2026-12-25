@@ -51,10 +51,10 @@ jobs:
         with:
           egress-policy: block
           # github.com/api.github.com for checkout + gh; the *.githubusercontent hosts in case a
-          # runner image lacks Python 3.12 in the toolcache (raw.* = versions manifest,
+          # runner image lacks the pinned Python in its toolcache (raw.* = versions manifest,
           # release-assets.* = the tarball, which github.com 302s to since April 2025).
-          # If you set HEARTBEAT_PING_URL, add its
-          # host here too (e.g. hc-ping.com:443), or the ping step will be blocked (harmless).
+          # If you set HEARTBEAT_PING_URL, add its host here too (e.g. hc-ping.com:443), or the
+          # ping step will be blocked (harmless).
           allowed-endpoints: >
             github.com:443
             api.github.com:443

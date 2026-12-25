@@ -78,7 +78,7 @@ jobs:
       #   files.pythonhosted.org    the pypdf wheel download.
       #   github.com                checkout, the branch pushes to main and bot/opinions-review.
       #   api.github.com            the review-PR open and the failure-alert gh steps.
-      #   *.githubusercontent.com   only reached if a runner image drops 3.12 from the toolcache
+      #   *.githubusercontent.com   only reached if a runner image lacks the pinned Python
       #                             and setup-python must download it; harmless otherwise. All
       #                             three are needed for that path: raw.* serves the versions
       #                             manifest, and the tarball 302s from github.com to

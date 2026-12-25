@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Detect workflow failures that reported themselves to nobody.
 
-Every unattended workflow in this repo ends with a `Report a failed run` step guarded by
+Most unattended workflows in this repo end with a `Report a failed run` step guarded by
 `if: failure()`, so a broken run opens or comments on a tracking issue instead of failing
 silently. That guard has a hole, and on 2026-08-01 the weekly treatment sweep fell through
 it: the hosted runner was reclaimed mid-job (exit 143, SIGTERM, "The runner has received a

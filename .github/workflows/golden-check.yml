@@ -9,7 +9,7 @@ name: golden-check
 #              produced areas still cover each case's expected areas. No CourtListener calls;
 #              spends Opus budget, so run it on a summarizer change. Exits nonzero on a drop.
 #   recall     runs the Tier 1.5 pretriage screen alone on each cached keeper and fails if it
-#              would drop one. No CourtListener calls. Run before enabling pretriage in production.
+#              would drop one. No CourtListener calls. Run after a pretriage prompt or model change.
 on:
   workflow_dispatch:
     inputs:

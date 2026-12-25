@@ -21,9 +21,9 @@ name: Model watch (Claude model pins)
 # WORKFLOWS SCOPE IS NO LONGER NEEDED, and should be revoked on the token. It was required
 # because a bump rewrote each funnel workflow's `|| 'id'` model fallback, and GitHub forbids
 # the default GITHUB_TOKEN from pushing to .github/workflows/. Those 25 fallbacks were
-# removed on 2026-08-18 -- the pins live in scripts/update.py and scripts/treatment.py only
-# -- so model_watch.PIN_FILES no longer touches this directory and the elevated scope is
-# standing privilege with nothing behind it.
+# removed on 2026-08-18 -- the pins live only in the scripts model_watch.PIN_FILES lists --
+# so a bump no longer touches this directory and the elevated scope is standing privilege
+# with nothing behind it.
 #
 # DORMANT MODE (scripts/siteconfig.py DORMANT set; see dormant-gate.yml). Only the PAID half is
 # gated, step by step, because the free half is what a resume needs first: the Models API listing
@@ -78,8 +78,7 @@ jobs:
     steps:
       # Block egress to all but: api.anthropic.com (the Models API and the golden eval's
       # model calls), github.com / api.github.com (checkout, the PR push, and the gh
-      # failure-alert step), and the pip endpoints (pypdf, pulled because golden_check
-      # imports update). Actions cache/infra endpoints are auto-allowed.
+      # failure-alert step), and the pip endpoints (the requirements install). Actions cache/infra endpoints are auto-allowed.
       - name: Harden the runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -99,7 +98,7 @@ jobs:
         with:
           python-version-file: .python-version
       - name: Install dependencies
-        run: pip install -r requirements.txt   # golden_check imports update, which imports pypdf
+        run: pip install -r requirements.txt
 
       # Map the PAT secret to an output so later steps gate on a plain value (secrets are
       # awkward to reference inside an `if:`). Prints nothing about the secret itself.
@@ -108,7 +107,6 @@ jobs:
         env:
           TOK: ${{ secrets.MODEL_WATCH_TOKEN }}
         run: echo "has=$([ -n "$TOK" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-
 
       # Detect a newer model per tier and, if any, rewrite the pins in place (the script
       # defaults in model_watch.PIN_FILES) so the eval below tests the candidate and a merged
@@ -208,7 +206,7 @@ jobs:
       - name: Open the bump PR
         id: pr
         if: needs.gate.outputs.active == 'true' && steps.watch.outputs.upgrade == 'true' && steps.pat.outputs.has == 'true'
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           token: ${{ secrets.MODEL_WATCH_TOKEN }}
           branch: bot/model-watch

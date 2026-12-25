@@ -55,7 +55,7 @@ jobs:
       RUN_WHILE_DORMANT: ${{ needs.gate.outputs.run_while_dormant }}
     timeout-minutes: 30     # watchdog: a few hundred short reasons is minutes of work
     steps:
-      # Supply-chain hardening (block mode). Three-host surface: the audit model call, and
+      # Supply-chain hardening (block mode). The audit model call, the requirements install, and
       # checkout + the bookkeeping push + the gh issue steps. No CourtListener: this job reads
       # reasons, never opinions. Cache/infra endpoints are auto-allowed.
       - name: Harden the runner
@@ -115,7 +115,7 @@ jobs:
       - name: Surface suspect drops
         if: ${{ always() && hashFiles('scripts/smell_suspects.md') != '' }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           title="Drop-reason audit: suspect drops"
           existing=$(bash scripts/gh_retry.sh issue list --state open --search "$title in:title" --json number,title \

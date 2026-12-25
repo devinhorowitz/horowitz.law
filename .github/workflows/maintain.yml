@@ -135,7 +135,7 @@ jobs:
       - name: Court registry drift flag
         if: ${{ steps.courts.outputs.code == '3' }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           title="Court registry drift detected"
           existing=$(bash scripts/gh_retry.sh issue list --state open --search "$title in:title" --json number,title \
@@ -149,7 +149,7 @@ jobs:
       - name: Court registry clean
         if: ${{ steps.courts.outputs.code == '0' }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           title="Court registry drift detected"
           for n in $(bash scripts/gh_retry.sh issue list --state open --search "$title in:title" --json number,title \
@@ -196,7 +196,7 @@ jobs:
       - name: Feed-shape drift flag
         if: ${{ steps.feed.outputs.code == '3' }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           title="Feed-shape drift detected"
           existing=$(bash scripts/gh_retry.sh issue list --state open --search "$title in:title" --json number,title \
@@ -210,7 +210,7 @@ jobs:
       - name: Feed-shape check clean
         if: ${{ steps.feed.outputs.code == '0' }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           title="Feed-shape drift detected"
           for n in $(bash scripts/gh_retry.sh issue list --state open --search "$title in:title" --json number,title \

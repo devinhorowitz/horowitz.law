@@ -8,11 +8,11 @@
 # test_pypdf_real.py parses a small real PDF with it. CI stays hermetic and never reads an actual
 # court PDF, which is why automerge holds a major bump for a person.
 #
-# On 6.x: the 5.x line is end-of-life for security fixes. pypdf parses untrusted court PDFs, and
+# Why not 5.x: that line is end-of-life for security fixes. pypdf parses untrusted court PDFs, and
 # several DoS advisories that only the 6.x line fixes affect all 5.x -- e.g. CVE-2026-33123
 # (resource exhaustion, fixed 6.9.1), CVE-2026-49460 (FlateDecode PNG-predictor DoS, fixed 6.12.2),
 # CVE-2026-54651 (infinite loop on threads/articles, fixed 6.13.1). Any release from 6.13.1 on,
 # including the pin below, covers all of them, and the funnel uses only pypdf's stable
-# PdfReader/.pages/.extract_text API (update.py), verified to work unchanged on 6.x.
-# Dependabot tracks further 6.x bumps (no major cap now).
+# PdfReader/.pages/.extract_text API (update.py), which test_pypdf_real.py exercises on the
+# pinned version. Dependabot tracks every release; there is no major cap.
 pypdf==7.4.0
