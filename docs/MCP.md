@@ -119,6 +119,17 @@ That is right for the human site, but a 301 is where many HTTP clients turn a `P
 and this endpoint is POST-only. Point clients at **`https://horowitz.law/mcp`**. Hashed preview
 deployments (`<hash>.horowitz-law.pages.dev`) are not redirected, so they work for review as-is.
 
+## A GET for an event stream gets a 405
+
+MCP clients open with a GET that asks for `text/event-stream`, a channel for server-to-client
+messages. This server has none, so it answers **405 Method Not Allowed**, which the transport spec
+defines for that case. Any other GET (a browser, a crawler) still gets the JSON description.
+
+Every GET used to get that description with a 200. The official TypeScript client reads a 200 there
+as a stream that opened and closed, and reconnects about once a second for as long as it runs. Clients
+doing that sent about 129,000 requests in a day, past the free plan's 100,000 Functions requests, and
+`/mcp` then stayed down until midnight UTC (issue #403). `test_mcp.mjs` pins both answers.
+
 ## Tools
 
 | Tool | Job |
@@ -165,7 +176,7 @@ rather than stranding the file — which is exactly what happened while building
 ## Tests
 
 - `scripts/test_mcp_feed.py` — 37 checks on the feed builder
-- `scripts/test_mcp.mjs` — 31 checks on the server (`node --test`, no dependencies)
+- `scripts/test_mcp.mjs` — 38 checks on the server (`node --test`, no dependencies)
 
 Both run in CI, glob-derived so a new `test_*.mjs` is picked up without editing a hand list.
 
